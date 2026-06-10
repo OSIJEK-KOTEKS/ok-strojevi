@@ -49,12 +49,14 @@ export interface WorkLog {
   createdByName: string;
   opisUcinak?: string;
   opisRezija?: string;
-  params: WorkLogParams;
-  maziva: {
-    motUlje: Lubricant;
-    hidraol: Lubricant;
-    at: Lubricant;
-    ostalo: Lubricant;
+  // params/maziva may be absent on stored logs: Mongoose does not persist
+  // empty sub-objects, so a log with no numeric entries omits them entirely.
+  params?: WorkLogParams;
+  maziva?: {
+    motUlje?: Lubricant;
+    hidraol?: Lubricant;
+    at?: Lubricant;
+    ostalo?: Lubricant;
   };
   createdAt: string;
 }

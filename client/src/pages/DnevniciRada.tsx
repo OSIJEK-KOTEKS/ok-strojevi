@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
-import { WorkLog } from '../api/types';
+import { WorkLog, WorkLogParams } from '../api/types';
 import { PageShell } from '../components/PageShell';
 
 const MAZIVA_LABELS: Record<string, string> = {
@@ -11,7 +11,7 @@ const MAZIVA_LABELS: Record<string, string> = {
   ostalo: 'Ostalo',
 };
 
-const PARAM_LABELS: { key: keyof WorkLog['params']; label: string; suffix?: string }[] = [
+const PARAM_LABELS: { key: keyof WorkLogParams; label: string; suffix?: string }[] = [
   { key: 'motobrojilo', label: 'Motobrojilo' },
   { key: 'pocetno', label: 'Početno' },
   { key: 'zavrsno', label: 'Završno' },
@@ -88,14 +88,14 @@ function WorkLogDetailModal({ log, onClose }: { log: WorkLog; onClose: () => voi
                 key={key}
                 label={label}
                 value={
-                  log.params[key] === undefined
+                  log.params?.[key] === undefined
                     ? '—'
-                    : `${log.params[key]}${suffix ? ` ${suffix}` : ''}`
+                    : `${log.params?.[key]}${suffix ? ` ${suffix}` : ''}`
                 }
               />
             ))}
           </div>
-          {log.params.razlog && (
+          {log.params?.razlog && (
             <DetailRow label="Razlog" value={log.params.razlog} />
           )}
         </div>
@@ -114,8 +114,8 @@ function WorkLogDetailModal({ log, onClose }: { log: WorkLog; onClose: () => voi
               {(['motUlje', 'hidraol', 'at', 'ostalo'] as const).map((k) => (
                 <tr key={k} className="border-t border-slate-100">
                   <td className="py-1 text-slate-700">{MAZIVA_LABELS[k]}</td>
-                  <td className="py-1">{fmt(log.maziva[k]?.izmjena)}</td>
-                  <td className="py-1">{fmt(log.maziva[k]?.dopuna)}</td>
+                  <td className="py-1">{fmt(log.maziva?.[k]?.izmjena)}</td>
+                  <td className="py-1">{fmt(log.maziva?.[k]?.dopuna)}</td>
                 </tr>
               ))}
             </tbody>
