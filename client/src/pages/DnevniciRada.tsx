@@ -3,6 +3,8 @@ import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
 import { WorkLog, WorkLogParams } from '../api/types';
 import { PageShell } from '../components/PageShell';
+import { DatePicker } from '../components/DatePicker';
+import { useAuth } from '../auth/AuthContext';
 
 const MAZIVA_LABELS: Record<string, string> = {
   motUlje: 'Mot. ulje',
@@ -101,6 +103,24 @@ function WorkLogDetailModal({ log, onClose }: { log: WorkLog; onClose: () => voi
         </div>
 
         <div className="text-sm">
+          <div className="label">Gorivo</div>
+          <DetailRow
+            label="Točeno gorivo"
+            value={log.gorivo?.tankirano ? 'Da' : 'Ne'}
+          />
+          {log.gorivo?.tankirano && (
+            <>
+              <DetailRow label="M.B." value={fmt(log.gorivo.mb)} />
+              <DetailRow label="Sati" value={log.gorivo.sati ?? '—'} />
+              <DetailRow
+                label="Ovjera tankiranja"
+                value={log.gorivo.ovjeraTankiranjaName ?? '—'}
+              />
+            </>
+          )}
+        </div>
+
+        <div className="text-sm">
           <div className="label">Maziva (kg)</div>
           <table className="w-full border-collapse">
             <thead>
@@ -127,11 +147,17 @@ function WorkLogDetailModal({ log, onClose }: { log: WorkLog; onClose: () => voi
 }
 
 export function DnevniciRada() {
+  const { user } = useAuth();
+  const canDelete = user?.role === 'superadmin';
   const [logs, setLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [machineFilter, setMachineFilter] = useState('');
+  const [siteFilter, setSiteFilter] = useState('');
   const [selected, setSelected] = useState<WorkLog | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<{ logs: WorkLog[] }>('/worklogs')
@@ -140,24 +166,114 @@ export function DnevniciRada() {
       .finally(() => setLoading(false));
   }, []);
 
+  async function onDelete(l: WorkLog) {
+    if (
+      !confirm(
+        `Obrisati dnevnik za ${l.machineName} (${l.date}, ${l.siteName})? Ova radnja je nepovratna.`
+      )
+    )
+      return;
+    setError(null);
+    setDeletingId(l._id);
+    try {
+      await apiFetch(`/worklogs/${l._id}`, { method: 'DELETE' });
+      setLogs((prev) => prev.filter((x) => x._id !== l._id));
+    } catch (err) {
+      setError(toErrorMessage(err, 'Greška pri brisanju dnevnika'));
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  // Unique machines/sites present in the loaded logs, for the dropdown filters.
+  // Keyed by the naturally-unique inventory number / site code.
+  const machineOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    logs.forEach((l) => map.set(l.machineInv, `${l.machineName} (${l.machineInv})`));
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'hr'));
+  }, [logs]);
+
+  const siteOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    logs.forEach((l) => map.set(l.siteCode, `${l.siteCode} — ${l.siteName}`));
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'hr'));
+  }, [logs]);
+
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    return logs.filter((l) =>
-      [l.date, l.machineName, l.machineInv, l.siteCode, l.siteName, l.createdByName]
-        .some((s) => s.toLowerCase().includes(q))
+    return logs.filter(
+      (l) =>
+        (dateFilter === '' || l.date === dateFilter) &&
+        (machineFilter === '' || l.machineInv === machineFilter) &&
+        (siteFilter === '' || l.siteCode === siteFilter) &&
+        [l.date, l.machineName, l.machineInv, l.siteCode, l.siteName, l.createdByName]
+          .some((s) => s.toLowerCase().includes(q))
     );
-  }, [logs, filter]);
+  }, [logs, filter, dateFilter, machineFilter, siteFilter]);
+
+  const anyFilterActive =
+    filter !== '' || dateFilter !== '' || machineFilter !== '' || siteFilter !== '';
+
+  function clearFilters() {
+    setFilter('');
+    setDateFilter('');
+    setMachineFilter('');
+    setSiteFilter('');
+  }
 
   return (
     <PageShell title="Dnevnici rada strojeva" error={error}>
       <section className="card overflow-hidden">
-        <div className="p-4 border-b border-slate-200">
-          <input
-            placeholder="Pretraga (stroj, gradilište, korisnik, datum)…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            className="field"
-          />
+        <div className="p-4 border-b border-slate-200 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div>
+              <label className="label">Datum</label>
+              <DatePicker value={dateFilter} onChange={setDateFilter} allowClear />
+            </div>
+            <div>
+              <label className="label">Stroj</label>
+              <select
+                value={machineFilter}
+                onChange={(e) => setMachineFilter(e.target.value)}
+                className="field"
+              >
+                <option value="">Svi strojevi</option>
+                {machineOptions.map(([inv, label]) => (
+                  <option key={inv} value={inv}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label">Gradilište</label>
+              <select
+                value={siteFilter}
+                onChange={(e) => setSiteFilter(e.target.value)}
+                className="field"
+              >
+                <option value="">Sva gradilišta</option>
+                {siteOptions.map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <input
+              placeholder="Pretraga (stroj, gradilište, korisnik, datum)…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="field flex-1"
+            />
+            {anyFilterActive && (
+              <button onClick={clearFilters} className="btn-secondary btn-sm shrink-0">
+                Poništi filtere
+              </button>
+            )}
+          </div>
         </div>
 
         {loading ? (
@@ -171,7 +287,7 @@ export function DnevniciRada() {
                   <th>Stroj</th>
                   <th>Gradilište</th>
                   <th>Korisnik</th>
-                  <th className="w-28">Akcije</th>
+                  <th className={canDelete ? 'w-44' : 'w-28'}>Akcije</th>
                 </tr>
               </thead>
               <tbody>
@@ -187,12 +303,23 @@ export function DnevniciRada() {
                     </td>
                     <td className="text-slate-700">{l.createdByName}</td>
                     <td>
-                      <button
-                        onClick={() => setSelected(l)}
-                        className="btn-secondary btn-sm"
-                      >
-                        Detalji
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setSelected(l)}
+                          className="btn-secondary btn-sm"
+                        >
+                          Detalji
+                        </button>
+                        {canDelete && (
+                          <button
+                            onClick={() => onDelete(l)}
+                            disabled={deletingId === l._id}
+                            className="btn-danger btn-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            {deletingId === l._id ? 'Brisanje…' : 'Obriši'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

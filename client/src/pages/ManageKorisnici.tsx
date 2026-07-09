@@ -25,8 +25,8 @@ const ROLE_BADGE: Record<Role, string> = {
   user: 'badge-user',
 };
 
-const EMPTY_NEW = { name: '', email: '', password: '', role: 'user' as Role };
-const EMPTY_EDIT = { name: '', email: '', password: '', role: 'user' as Role };
+const EMPTY_NEW = { name: '', email: '', password: '', role: 'user' as Role, gorivo: false };
+const EMPTY_EDIT = { name: '', email: '', password: '', role: 'user' as Role, gorivo: false };
 
 export function ManageKorisnici() {
   const { user: currentUser } = useAuth();
@@ -63,6 +63,7 @@ export function ManageKorisnici() {
       email: newDraft.email,
       password: newDraft.password,
       role: newDraft.role,
+      gorivo: newDraft.gorivo,
     });
     setAdding(false);
     if (ok) setNewDraft(EMPTY_NEW);
@@ -70,7 +71,13 @@ export function ManageKorisnici() {
 
   function startEdit(u: ManagedUser) {
     setEditId(u._id);
-    setEditDraft({ name: u.name, email: u.email, password: '', role: u.role });
+    setEditDraft({
+      name: u.name,
+      email: u.email,
+      password: '',
+      role: u.role,
+      gorivo: u.gorivo,
+    });
   }
 
   async function saveEdit(id: string) {
@@ -79,6 +86,7 @@ export function ManageKorisnici() {
       name: editDraft.name,
       email: editDraft.email,
       role: editDraft.role,
+      gorivo: editDraft.gorivo,
     };
     if (editDraft.password) payload.password = editDraft.password;
     const ok = await update(id, payload);
@@ -133,6 +141,19 @@ export function ManageKorisnici() {
               </option>
             ))}
           </select>
+          <label
+            className="flex items-center gap-2 px-2 text-sm text-slate-700 cursor-pointer select-none"
+            title="Prikaži ovog korisnika u izboru „Ovjera tankiranja”"
+          >
+            <input
+              type="checkbox"
+              checked={newDraft.gorivo}
+              onChange={(e) =>
+                setNewDraft({ ...newDraft, gorivo: e.target.checked })
+              }
+            />
+            Gorivo
+          </label>
           <button type="submit" disabled={adding} className="btn-primary">
             {adding ? 'Spremanje…' : 'Dodaj'}
           </button>
@@ -159,6 +180,7 @@ export function ManageKorisnici() {
                   <th>Ime</th>
                   <th>E-pošta</th>
                   <th>Uloga</th>
+                  <th className="w-20">Gorivo</th>
                   <th className="w-48">Akcije</th>
                 </tr>
               </thead>
@@ -216,6 +238,18 @@ export function ManageKorisnici() {
                             className="field mt-2"
                           />
                         </td>
+                        <td className="text-center">
+                          <input
+                            type="checkbox"
+                            checked={editDraft.gorivo}
+                            onChange={(e) =>
+                              setEditDraft({
+                                ...editDraft,
+                                gorivo: e.target.checked,
+                              })
+                            }
+                          />
+                        </td>
                         <td>
                           <div className="flex gap-2">
                             <button
@@ -241,6 +275,15 @@ export function ManageKorisnici() {
                           <span className={ROLE_BADGE[u.role] ?? 'badge'}>
                             {ROLE_LABELS[u.role] ?? u.role}
                           </span>
+                        </td>
+                        <td className="text-center">
+                          {u.gorivo ? (
+                            <span className="badge bg-green-100 text-green-800">
+                              Da
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
                         </td>
                         <td>
                           <div className="flex gap-2">
@@ -270,7 +313,7 @@ export function ManageKorisnici() {
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="text-center text-slate-400 py-6">
+                    <td colSpan={5} className="text-center text-slate-400 py-6">
                       Nema rezultata
                     </td>
                   </tr>

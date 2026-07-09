@@ -1,8 +1,9 @@
-import { ChangeEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
-import { Machine, ConstructionSite } from '../api/types';
+import { Machine, ConstructionSite, UserOption } from '../api/types';
 import { Combobox } from '../components/Combobox';
+import { DatePicker } from '../components/DatePicker';
 import { PageShell } from '../components/PageShell';
 
 const MAZIVA = [
@@ -83,6 +84,62 @@ function NumField({
   );
 }
 
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
+/**
+ * 24-hour time picker (HH:MM) built from two <select>s so it never falls back
+ * to a locale-dependent AM/PM format the way `input[type=time]` does. Value is
+ * an "HH:MM" string, or '' when nothing is chosen.
+ */
+function TimeSelect({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [hh = '', mm = ''] = value ? value.split(':') : [];
+  const update = (h: string, m: string) => {
+    onChange(!h && !m ? '' : `${h || '00'}:${m || '00'}`);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <select
+        aria-label="Sat"
+        value={hh}
+        onChange={(e) => update(e.target.value, mm)}
+        className="field"
+      >
+        <option value="" disabled>
+          Sat
+        </option>
+        {HOURS.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+      <span className="text-slate-500">:</span>
+      <select
+        aria-label="Minuta"
+        value={mm}
+        onChange={(e) => update(hh, e.target.value)}
+        className="field"
+      >
+        <option value="" disabled>
+          Min
+        </option>
+        {MINUTES.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 // Swedish locale formats as YYYY-MM-DD, matching the `input[type=date]` value format.
 function todayIso(): string {
   return new Date().toLocaleDateString('sv-SE');
@@ -92,11 +149,18 @@ export function DnevnikRadaStroja() {
   const today = todayIso();
   const [machines, setMachines] = useState<Machine[]>([]);
   const [sites, setSites] = useState<ConstructionSite[]>([]);
+  const [users, setUsers] = useState<UserOption[]>([]);
   const [date, setDate] = useState<string>(today);
   const [machine, setMachine] = useState<Machine | null>(null);
   const [site, setSite] = useState<ConstructionSite | null>(null);
   const [opisUcinak, setOpisUcinak] = useState('');
   const [opisRezija, setOpisRezija] = useState('');
+
+  // Fueling: "Da li ste točili gorivo?" — '' until answered (required).
+  const [tankirano, setTankirano] = useState<'' | 'da' | 'ne'>('');
+  const [gorivoMb, setGorivoMb] = useState('');
+  const [gorivoSati, setGorivoSati] = useState('');
+  const [ovjera, setOvjera] = useState<UserOption | null>(null);
 
   const [params, setParams] = useState(EMPTY_PARAMS);
   function setParam<K extends keyof typeof params>(key: K, value: string) {
@@ -110,12 +174,14 @@ export function DnevnikRadaStroja() {
     setMaziva((m) => ({ ...m, [key]: { ...m[key], [col]: value } }));
   }
   const [loading, setLoading] = useState(true);
+  // `loadError` is a fatal data-loading failure that hides the form entirely.
+  // `error` is a validation/submit error shown above the still-editable form.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  function onDateChange(e: ChangeEvent<HTMLInputElement>) {
-    const next = e.target.value;
+  function onDateChange(next: string) {
     if (!next) {
       setDate(today);
       return;
@@ -135,12 +201,14 @@ export function DnevnikRadaStroja() {
     Promise.all([
       apiFetch<{ machines: Machine[] }>('/machines'),
       apiFetch<{ sites: ConstructionSite[] }>('/sites'),
+      apiFetch<{ users: UserOption[] }>('/users/options'),
     ])
-      .then(([m, s]) => {
+      .then(([m, s, u]) => {
         setMachines(m.machines);
         setSites(s.sites);
+        setUsers(u.users);
       })
-      .catch((err) => setError(toErrorMessage(err, 'Greška pri učitavanju podataka')))
+      .catch((err) => setLoadError(toErrorMessage(err, 'Greška pri učitavanju podataka')))
       .finally(() => setLoading(false));
   }, []);
 
@@ -169,6 +237,12 @@ export function DnevnikRadaStroja() {
     if (!params.zavrsno.trim()) missing.push('Završno');
     if (!params.stroj.trim()) missing.push('Stroj (sati)');
     if (!params.strojar.trim()) missing.push('Strojar');
+    if (tankirano === '') missing.push('Da li ste točili gorivo?');
+    if (tankirano === 'da') {
+      if (!gorivoMb.trim()) missing.push('M.B.');
+      if (!gorivoSati) missing.push('Sati');
+      if (!ovjera) missing.push('Ovjera Tankiranja');
+    }
     if (missing.length > 0) {
       setError(`Obavezna polja nisu popunjena: ${missing.join(', ')}`);
       return;
@@ -186,6 +260,15 @@ export function DnevnikRadaStroja() {
           siteId: site._id,
           opisUcinak,
           opisRezija,
+          gorivo:
+            tankirano === 'da'
+              ? {
+                  tankirano: true,
+                  mb: gorivoMb,
+                  sati: gorivoSati,
+                  ovjeraTankiranjaId: ovjera?._id,
+                }
+              : { tankirano: false },
           params,
           maziva,
         }),
@@ -196,6 +279,10 @@ export function DnevnikRadaStroja() {
       setSite(null);
       setOpisUcinak('');
       setOpisRezija('');
+      setTankirano('');
+      setGorivoMb('');
+      setGorivoSati('');
+      setOvjera(null);
       setParams(EMPTY_PARAMS);
       setMaziva(EMPTY_MAZIVA);
     } catch (err) {
@@ -213,23 +300,17 @@ export function DnevnikRadaStroja() {
     zavrsnoNum < pocetnoNum;
 
   return (
-    <PageShell title="Dnevnik Rada Stroja" maxWidth="max-w-3xl" mainMaxWidth="max-w-xl" error={error}>
+    <PageShell title="Dnevnik Rada Stroja" maxWidth="max-w-3xl" mainMaxWidth="max-w-xl" error={loadError ?? error}>
       <div className="card p-6 space-y-5">
         {loading && <p className="text-slate-500">Učitavanje…</p>}
 
-        {!loading && !error && (
+        {!loading && !loadError && (
             <>
               <div>
                 <label className="label" htmlFor="datum">
                   Datum<span className="text-red-500"> *</span>
                 </label>
-                <input
-                  id="datum"
-                  type="date"
-                  value={date}
-                  onChange={onDateChange}
-                  className="field"
-                />
+                <DatePicker id="datum" value={date} onChange={onDateChange} />
                 {date !== today && (
                   <p className="mt-1 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
                     Upozorenje: odabrani datum nije današnji.
@@ -372,6 +453,63 @@ export function DnevnikRadaStroja() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+
+              <div>
+                <label className="label">
+                  Da li ste točili gorivo?<span className="text-red-500"> *</span>
+                </label>
+                <div className="mt-1 flex gap-6">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="tankirano"
+                      checked={tankirano === 'da'}
+                      onChange={() => setTankirano('da')}
+                    />
+                    Da
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="tankirano"
+                      checked={tankirano === 'ne'}
+                      onChange={() => setTankirano('ne')}
+                    />
+                    Ne
+                  </label>
+                </div>
+
+                {tankirano === 'da' && (
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+                    <NumField
+                      label="M.B."
+                      value={gorivoMb}
+                      onChange={setGorivoMb}
+                      required
+                    />
+                    <div>
+                      <label className="label">
+                        Sati<span className="text-red-500"> *</span>
+                      </label>
+                      <TimeSelect value={gorivoSati} onChange={setGorivoSati} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="label">
+                        Ovjera Tankiranja<span className="text-red-500"> *</span>
+                      </label>
+                      <Combobox<UserOption>
+                        items={users}
+                        value={ovjera}
+                        onChange={setOvjera}
+                        getKey={(u) => u._id}
+                        getLabel={(u) => u.name}
+                        getSearchableText={(u) => [u.name]}
+                        placeholder="Odaberite korisnika…"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {success && (

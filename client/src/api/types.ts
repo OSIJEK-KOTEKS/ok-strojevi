@@ -5,6 +5,8 @@ export interface ManagedUser {
   name: string;
   email: string;
   role: Role;
+  /** Eligible to appear in the "Ovjera tankiranja" selector. */
+  gorivo: boolean;
   createdAt: string;
   /** Write-only: sent when creating a user or changing a password; never returned. */
   password?: string;
@@ -35,6 +37,19 @@ export interface Lubricant {
   dopuna?: number;
 }
 
+/** Minimal user shape for selection inputs (GET /users/options). */
+export interface UserOption {
+  _id: string;
+  name: string;
+}
+
+export interface Gorivo {
+  tankirano: boolean;
+  mb?: number;
+  sati?: string;
+  ovjeraTankiranjaName?: string;
+}
+
 export interface WorkLogParams {
   motobrojilo?: number;
   pocetno?: number;
@@ -61,6 +76,7 @@ export interface WorkLog {
   createdByName: string;
   opisUcinak?: string;
   opisRezija?: string;
+  gorivo?: Gorivo;
   // params/maziva may be absent on stored logs: Mongoose does not persist
   // empty sub-objects, so a log with no numeric entries omits them entirely.
   params?: WorkLogParams;

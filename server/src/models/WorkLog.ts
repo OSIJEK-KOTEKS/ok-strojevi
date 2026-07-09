@@ -6,6 +6,15 @@ export interface ILubricant {
   dopuna?: number;
 }
 
+/** Fueling ("tankiranje") info. When `tankirano` is false the rest is absent. */
+export interface IGorivo {
+  tankirano: boolean;
+  mb?: number;
+  sati?: string; // HH:MM as picked in the form
+  ovjeraTankiranja?: Types.ObjectId;
+  ovjeraTankiranjaName?: string; // denormalized name of the verifying user
+}
+
 export interface IWorkLogParams {
   motobrojilo?: number;
   pocetno?: number;
@@ -36,6 +45,7 @@ export interface IWorkLog extends Document {
   createdByName: string;
   opisUcinak?: string;
   opisRezija?: string;
+  gorivo: IGorivo;
   params: IWorkLogParams;
   maziva: {
     motUlje: ILubricant;
@@ -51,6 +61,17 @@ const lubricantSchema = new Schema<ILubricant>(
   {
     izmjena: { type: Number },
     dopuna: { type: Number },
+  },
+  { _id: false }
+);
+
+const gorivoSchema = new Schema<IGorivo>(
+  {
+    tankirano: { type: Boolean, required: true, default: false },
+    mb: { type: Number },
+    sati: { type: String, trim: true },
+    ovjeraTankiranja: { type: Schema.Types.ObjectId, ref: 'User' },
+    ovjeraTankiranjaName: { type: String, trim: true },
   },
   { _id: false }
 );
@@ -87,6 +108,7 @@ const workLogSchema = new Schema<IWorkLog>(
     createdByName: { type: String, required: true },
     opisUcinak: { type: String, trim: true },
     opisRezija: { type: String, trim: true },
+    gorivo: { type: gorivoSchema, default: { tankirano: false } },
     params: { type: paramsSchema, default: {} },
     maziva: {
       motUlje: { type: lubricantSchema, default: {} },

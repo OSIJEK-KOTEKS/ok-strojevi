@@ -7,9 +7,19 @@ export async function listUsers(_req: Request, res: Response): Promise<void> {
   res.json({ users });
 }
 
+/**
+ * Minimal id+name list of users eligible for the "Ovjera tankiranja" (fueling
+ * verification) selector — only users flagged with `gorivo`. Available to any
+ * authenticated user, unlike the full list.
+ */
+export async function listUserOptions(_req: Request, res: Response): Promise<void> {
+  const users = await User.find({ gorivo: true }).select('name').sort({ name: 1 });
+  res.json({ users });
+}
+
 /** Create a new user with an explicit role. Superadmin-only. */
 export async function createUser(req: Request, res: Response): Promise<void> {
-  const { name, email, password, role } = req.body ?? {};
+  const { name, email, password, role, gorivo } = req.body ?? {};
 
   if (!name || !email || !password) {
     res.status(400).json({ error: 'Ime, e-pošta i lozinka su obavezni' });
@@ -32,6 +42,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     name: String(name).trim(),
     email: normalizedEmail,
     role: (role as Role) ?? 'user',
+    gorivo: gorivo === true,
   });
   await user.setPassword(String(password));
   await user.save();
@@ -42,7 +53,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
 /** Update a user's name, email, role and (optionally) password. Superadmin-only. */
 export async function updateUser(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
-  const { name, email, password, role } = req.body ?? {};
+  const { name, email, password, role, gorivo } = req.body ?? {};
 
   const user = await User.findById(id);
   if (!user) {
@@ -91,6 +102,10 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
       return;
     }
     user.role = role;
+  }
+
+  if (gorivo !== undefined) {
+    user.gorivo = gorivo === true;
   }
 
   if (password !== undefined && String(password).length > 0) {

@@ -77,6 +77,47 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     return;
   }
 
+  // Fueling: "Da li ste točili gorivo?" — when yes, M.B., Sati and the
+  // verifying user (Ovjera tankiranja) are required.
+  const gRaw = (body.gorivo ?? {}) as Record<string, unknown>;
+  let gorivo: {
+    tankirano: boolean;
+    mb?: number;
+    sati?: string;
+    ovjeraTankiranja?: typeof user._id;
+    ovjeraTankiranjaName?: string;
+  } = { tankirano: false };
+
+  if (gRaw.tankirano === true) {
+    const mb = num(gRaw.mb);
+    const sati = str(gRaw.sati);
+    const ovjeraId = gRaw.ovjeraTankiranjaId;
+    if (mb === undefined) {
+      res.status(400).json({ error: 'M.B. je obavezan kada je gorivo točeno' });
+      return;
+    }
+    if (!sati) {
+      res.status(400).json({ error: 'Sati su obavezni kada je gorivo točeno' });
+      return;
+    }
+    if (!ovjeraId) {
+      res.status(400).json({ error: 'Ovjera tankiranja je obavezna kada je gorivo točeno' });
+      return;
+    }
+    const ovjeraUser = await User.findById(ovjeraId);
+    if (!ovjeraUser) {
+      res.status(404).json({ error: 'Odabrani korisnik za ovjeru nije pronađen' });
+      return;
+    }
+    gorivo = {
+      tankirano: true,
+      mb,
+      sati,
+      ovjeraTankiranja: ovjeraUser._id,
+      ovjeraTankiranjaName: ovjeraUser.name,
+    };
+  }
+
   const maziva = (body.maziva ?? {}) as Record<string, unknown>;
 
   const log = await WorkLog.create({
@@ -91,6 +132,7 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     createdByName: user.name,
     opisUcinak: str(body.opisUcinak),
     opisRezija: str(body.opisRezija),
+    gorivo,
     params: parseParams(body.params),
     maziva: {
       motUlje: parseLubricant(maziva.motUlje),
@@ -107,4 +149,14 @@ export async function listWorkLogs(_req: Request, res: Response): Promise<void> 
   // Newest first; by entered date, then by creation time as a tiebreaker.
   const logs = await WorkLog.find().sort({ date: -1, createdAt: -1 });
   res.json({ logs });
+}
+
+export async function deleteWorkLog(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const log = await WorkLog.findByIdAndDelete(id);
+  if (!log) {
+    res.status(404).json({ error: 'Dnevnik nije pronađen' });
+    return;
+  }
+  res.json({ ok: true });
 }

@@ -9,6 +9,9 @@ export interface IUser extends Document {
   email: string;
   passwordHash: string;
   role: Role;
+  // When true, this user is eligible to appear in the "Ovjera tankiranja"
+  // (fueling verification) selector on the machine work-log form.
+  gorivo: boolean;
   createdAt: Date;
   updatedAt: Date;
   setPassword(plain: string): Promise<void>;
@@ -32,6 +35,7 @@ const userSchema = new Schema<IUser>(
       default: 'user',
       required: true,
     },
+    gorivo: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

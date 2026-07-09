@@ -63,7 +63,7 @@ export function Dashboard() {
                 onClick={() => navigate('/admin/dnevnici')}
                 className="btn-primary"
               >
-                Strojevi
+                Dnevnici rada
               </button>
             </div>
           </section>
