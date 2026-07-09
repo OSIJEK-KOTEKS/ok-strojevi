@@ -43,11 +43,15 @@ export interface UserOption {
   name: string;
 }
 
+export type OvjeraStatus = 'pending' | 'approved' | 'denied';
+
 export interface Gorivo {
   tankirano: boolean;
   mb?: number;
   sati?: string;
   ovjeraTankiranjaName?: string;
+  ovjeraStatus?: OvjeraStatus;
+  ovjeraResolvedAt?: string;
 }
 
 export interface WorkLogParams {

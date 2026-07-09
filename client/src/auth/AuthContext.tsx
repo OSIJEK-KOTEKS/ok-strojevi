@@ -14,6 +14,8 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  /** Eligible to be chosen as "Ovjera tankiranja" and to approve fueling logs. */
+  gorivo?: boolean;
 }
 
 interface AuthContextValue {

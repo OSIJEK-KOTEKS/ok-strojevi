@@ -86,6 +86,7 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     sati?: string;
     ovjeraTankiranja?: typeof user._id;
     ovjeraTankiranjaName?: string;
+    ovjeraStatus?: 'pending' | 'approved' | 'denied';
   } = { tankirano: false };
 
   if (gRaw.tankirano === true) {
@@ -115,6 +116,8 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
       sati,
       ovjeraTankiranja: ovjeraUser._id,
       ovjeraTankiranjaName: ovjeraUser.name,
+      // Awaits the chosen verifier's approve/deny decision.
+      ovjeraStatus: 'pending',
     };
   }
 
@@ -159,4 +162,51 @@ export async function deleteWorkLog(req: Request, res: Response): Promise<void> 
     return;
   }
   res.json({ ok: true });
+}
+
+/**
+ * Fueling logs awaiting the current user's approval — i.e. where they were
+ * chosen as "Ovjera tankiranja" and the decision is still pending.
+ */
+export async function listPendingOvjere(req: Request, res: Response): Promise<void> {
+  const logs = await WorkLog.find({
+    'gorivo.ovjeraTankiranja': req.auth?.userId,
+    'gorivo.ovjeraStatus': 'pending',
+  }).sort({ date: -1, createdAt: -1 });
+  res.json({ logs });
+}
+
+/** Approve or deny a fueling entry. Only the chosen verifier may resolve it. */
+export async function resolveOvjera(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const { decision } = req.body ?? {};
+
+  if (decision !== 'approved' && decision !== 'denied') {
+    res.status(400).json({ error: 'Nepoznata odluka' });
+    return;
+  }
+
+  const log = await WorkLog.findById(id);
+  if (!log) {
+    res.status(404).json({ error: 'Dnevnik nije pronađen' });
+    return;
+  }
+
+  if (
+    !log.gorivo?.tankirano ||
+    String(log.gorivo.ovjeraTankiranja ?? '') !== req.auth?.userId
+  ) {
+    res.status(403).json({ error: 'Nemate ovlasti za ovjeru ovog dnevnika' });
+    return;
+  }
+
+  if (log.gorivo.ovjeraStatus !== 'pending') {
+    res.status(409).json({ error: 'Ovjera je već riješena' });
+    return;
+  }
+
+  log.gorivo.ovjeraStatus = decision;
+  log.gorivo.ovjeraResolvedAt = new Date();
+  await log.save();
+  res.json({ log });
 }

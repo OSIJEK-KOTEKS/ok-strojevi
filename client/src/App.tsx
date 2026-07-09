@@ -8,6 +8,7 @@ import { ManageStrojevi } from './pages/ManageStrojevi';
 import { ManageGradilista } from './pages/ManageGradilista';
 import { ManageKorisnici } from './pages/ManageKorisnici';
 import { DnevniciRada } from './pages/DnevniciRada';
+import { OvjereTankiranja } from './pages/OvjereTankiranja';
 
 export default function App() {
   return (
@@ -28,6 +29,14 @@ export default function App() {
             element={
               <ProtectedRoute roles={['user']}>
                 <DnevnikRadaStroja />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ovjere"
+            element={
+              <ProtectedRoute>
+                <OvjereTankiranja />
               </ProtectedRoute>
             }
           />

@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { apiFetch } from '../api/client';
+import { WorkLog } from '../api/types';
 
 const ROLE_LABELS: Record<string, string> = {
   superadmin: 'Superadministrator',
@@ -18,6 +21,16 @@ const ROLE_BADGE: Record<string, string> = {
 export function Dashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  // Verifiers (gorivo-flagged) see how many fueling logs await their approval.
+  const [pendingOvjere, setPendingOvjere] = useState(0);
+  useEffect(() => {
+    if (!user?.gorivo) return;
+    apiFetch<{ logs: WorkLog[] }>('/worklogs/ovjere/pending')
+      .then((res) => setPendingOvjere(res.logs.length))
+      .catch(() => setPendingOvjere(0));
+  }, [user?.gorivo]);
+
   if (!user) return null;
 
   return (
@@ -100,6 +113,28 @@ export function Dashboard() {
             >
               Dnevnik Rada Stroja
             </button>
+          </section>
+        )}
+
+        {user.gorivo && (
+          <section className="card p-5">
+            <h2 className="mb-4">Ovjere tankiranja</h2>
+            <button
+              onClick={() => navigate('/ovjere')}
+              className="btn-primary inline-flex items-center gap-2"
+            >
+              Ovjere tankiranja
+              {pendingOvjere > 0 && (
+                <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-white text-blue-700 text-xs font-semibold">
+                  {pendingOvjere}
+                </span>
+              )}
+            </button>
+            {pendingOvjere > 0 && (
+              <p className="mt-2 text-sm text-slate-600">
+                {pendingOvjere} tankiranje čeka vašu ovjeru.
+              </p>
+            )}
           </section>
         )}
       </main>

@@ -13,6 +13,12 @@ const MAZIVA_LABELS: Record<string, string> = {
   ostalo: 'Ostalo',
 };
 
+const OVJERA_STATUS_LABEL: Record<string, string> = {
+  pending: 'Na čekanju',
+  approved: 'Odobreno',
+  denied: 'Odbijeno',
+};
+
 const PARAM_LABELS: { key: keyof WorkLogParams; label: string; suffix?: string }[] = [
   { key: 'motobrojilo', label: 'Motobrojilo' },
   { key: 'pocetno', label: 'Početno' },
@@ -115,6 +121,10 @@ function WorkLogDetailModal({ log, onClose }: { log: WorkLog; onClose: () => voi
               <DetailRow
                 label="Ovjera tankiranja"
                 value={log.gorivo.ovjeraTankiranjaName ?? '—'}
+              />
+              <DetailRow
+                label="Status ovjere"
+                value={OVJERA_STATUS_LABEL[log.gorivo.ovjeraStatus ?? ''] ?? '—'}
               />
             </>
           )}

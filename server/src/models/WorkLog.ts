@@ -6,6 +6,8 @@ export interface ILubricant {
   dopuna?: number;
 }
 
+export type OvjeraStatus = 'pending' | 'approved' | 'denied';
+
 /** Fueling ("tankiranje") info. When `tankirano` is false the rest is absent. */
 export interface IGorivo {
   tankirano: boolean;
@@ -13,6 +15,10 @@ export interface IGorivo {
   sati?: string; // HH:MM as picked in the form
   ovjeraTankiranja?: Types.ObjectId;
   ovjeraTankiranjaName?: string; // denormalized name of the verifying user
+  // Approval workflow: set to 'pending' when a verifier is chosen, then
+  // resolved by that verifier to 'approved' or 'denied'.
+  ovjeraStatus?: OvjeraStatus;
+  ovjeraResolvedAt?: Date;
 }
 
 export interface IWorkLogParams {
@@ -72,6 +78,8 @@ const gorivoSchema = new Schema<IGorivo>(
     sati: { type: String, trim: true },
     ovjeraTankiranja: { type: Schema.Types.ObjectId, ref: 'User' },
     ovjeraTankiranjaName: { type: String, trim: true },
+    ovjeraStatus: { type: String, enum: ['pending', 'approved', 'denied'] },
+    ovjeraResolvedAt: { type: Date },
   },
   { _id: false }
 );
