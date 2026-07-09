@@ -223,8 +223,7 @@ export function DnevniciRada() {
 
   return (
     <PageShell title="Dnevnici rada strojeva" error={error}>
-      <section className="card overflow-hidden">
-        <div className="p-4 border-b border-slate-200 space-y-3">
+      <section className="card p-4 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
               <label className="label">Datum</label>
@@ -274,8 +273,9 @@ export function DnevniciRada() {
               </button>
             )}
           </div>
-        </div>
+      </section>
 
+      <section className="card overflow-hidden">
         {loading ? (
           <p className="p-4 text-slate-500">Učitavanje…</p>
         ) : (
