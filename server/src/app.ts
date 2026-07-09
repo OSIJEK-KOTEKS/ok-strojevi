@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { env } from './config/env';
 import authRoutes from './routes/auth';
+import userRoutes from './routes/users';
 import machineRoutes from './routes/machines';
 import siteRoutes from './routes/sites';
 import workLogRoutes from './routes/workLogs';
@@ -23,6 +24,7 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRoutes);
+  app.use('/api/users', userRoutes);
   app.use('/api/machines', machineRoutes);
   app.use('/api/sites', siteRoutes);
   app.use('/api/worklogs', workLogRoutes);

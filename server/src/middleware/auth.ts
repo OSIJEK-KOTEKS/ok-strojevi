@@ -48,5 +48,13 @@ export function requireRole(...roles: Role[]) {
  * Convenience chain for admin-only endpoints. Spread into `router.post(...)`
  * etc., e.g. `router.post('/', ...adminOnly, asyncHandler(handler))`. Pairs
  * `requireAuth` with the role check so neither can be forgotten in isolation.
+ *
+ * `superadmin` is a superset of `admin`, so it passes every admin-only check.
  */
-export const adminOnly = [requireAuth, requireRole('admin')] as const;
+export const adminOnly = [requireAuth, requireRole('admin', 'superadmin')] as const;
+
+/**
+ * Convenience chain for superadmin-only endpoints (e.g. user management).
+ * Spread into route definitions like `adminOnly`.
+ */
+export const superadminOnly = [requireAuth, requireRole('superadmin')] as const;

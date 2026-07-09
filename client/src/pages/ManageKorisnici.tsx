@@ -1,0 +1,285 @@
+import { FormEvent, useState } from 'react';
+import { PageShell } from '../components/PageShell';
+import { ManagedUser, Role } from '../api/types';
+import { useCrudResource } from '../hooks/useCrudResource';
+import { useAuth } from '../auth/AuthContext';
+
+const ROLE_OPTIONS: { value: Role; label: string }[] = [
+  { value: 'user', label: 'Korisnik' },
+  { value: 'control', label: 'Kontrola' },
+  { value: 'admin', label: 'Administrator' },
+  { value: 'superadmin', label: 'Superadministrator' },
+];
+
+const ROLE_LABELS: Record<Role, string> = {
+  superadmin: 'Superadministrator',
+  admin: 'Administrator',
+  control: 'Kontrola',
+  user: 'Korisnik',
+};
+
+const ROLE_BADGE: Record<Role, string> = {
+  superadmin: 'badge-superadmin',
+  admin: 'badge-admin',
+  control: 'badge-control',
+  user: 'badge-user',
+};
+
+const EMPTY_NEW = { name: '', email: '', password: '', role: 'user' as Role };
+const EMPTY_EDIT = { name: '', email: '', password: '', role: 'user' as Role };
+
+export function ManageKorisnici() {
+  const { user: currentUser } = useAuth();
+  const {
+    filtered,
+    loading,
+    error,
+    filter,
+    setFilter,
+    create,
+    update,
+    remove,
+  } = useCrudResource<ManagedUser>({
+    endpoint: '/users',
+    responseKey: 'users',
+    searchableFields: (u) => [u.name, u.email, u.role],
+    loadErrorMessage: 'Greška pri učitavanju korisnika',
+    addErrorMessage: 'Greška pri dodavanju',
+    saveErrorMessage: 'Greška pri spremanju',
+    deleteErrorMessage: 'Greška pri brisanju',
+  });
+
+  const [newDraft, setNewDraft] = useState(EMPTY_NEW);
+  const [adding, setAdding] = useState(false);
+
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState(EMPTY_EDIT);
+
+  async function onAdd(e: FormEvent) {
+    e.preventDefault();
+    setAdding(true);
+    const ok = await create({
+      name: newDraft.name,
+      email: newDraft.email,
+      password: newDraft.password,
+      role: newDraft.role,
+    });
+    setAdding(false);
+    if (ok) setNewDraft(EMPTY_NEW);
+  }
+
+  function startEdit(u: ManagedUser) {
+    setEditId(u._id);
+    setEditDraft({ name: u.name, email: u.email, password: '', role: u.role });
+  }
+
+  async function saveEdit(id: string) {
+    // Only send a password when the admin actually typed a new one.
+    const payload: Partial<ManagedUser> & { password?: string } = {
+      name: editDraft.name,
+      email: editDraft.email,
+      role: editDraft.role,
+    };
+    if (editDraft.password) payload.password = editDraft.password;
+    const ok = await update(id, payload);
+    if (ok) setEditId(null);
+  }
+
+  async function onDelete(u: ManagedUser) {
+    if (!confirm(`Obrisati korisnika "${u.name} (${u.email})"?`)) return;
+    await remove(u._id);
+  }
+
+  return (
+    <PageShell title="Upravljanje korisnicima" error={error}>
+      <section className="card p-5">
+        <h2 className="mb-3">Dodaj novog korisnika</h2>
+        <form onSubmit={onAdd} className="flex flex-wrap gap-2">
+          <input
+            placeholder="Ime i prezime"
+            value={newDraft.name}
+            onChange={(e) => setNewDraft({ ...newDraft, name: e.target.value })}
+            required
+            className="field flex-[2_1_200px]"
+          />
+          <input
+            type="email"
+            placeholder="E-pošta"
+            value={newDraft.email}
+            onChange={(e) => setNewDraft({ ...newDraft, email: e.target.value })}
+            required
+            className="field flex-[2_1_200px]"
+          />
+          <input
+            type="password"
+            placeholder="Lozinka"
+            value={newDraft.password}
+            onChange={(e) =>
+              setNewDraft({ ...newDraft, password: e.target.value })
+            }
+            required
+            className="field flex-[1_1_160px]"
+          />
+          <select
+            value={newDraft.role}
+            onChange={(e) =>
+              setNewDraft({ ...newDraft, role: e.target.value as Role })
+            }
+            className="field flex-[1_1_160px]"
+          >
+            {ROLE_OPTIONS.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+          <button type="submit" disabled={adding} className="btn-primary">
+            {adding ? 'Spremanje…' : 'Dodaj'}
+          </button>
+        </form>
+      </section>
+
+      <section className="card overflow-hidden">
+        <div className="p-4 border-b border-slate-200">
+          <input
+            placeholder="Pretraga…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className="field"
+          />
+        </div>
+
+        {loading ? (
+          <p className="p-4 text-slate-500">Učitavanje…</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Ime</th>
+                  <th>E-pošta</th>
+                  <th>Uloga</th>
+                  <th className="w-48">Akcije</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((u) => (
+                  <tr key={u._id}>
+                    {editId === u._id ? (
+                      <>
+                        <td>
+                          <input
+                            value={editDraft.name}
+                            onChange={(e) =>
+                              setEditDraft({ ...editDraft, name: e.target.value })
+                            }
+                            className="field"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="email"
+                            value={editDraft.email}
+                            onChange={(e) =>
+                              setEditDraft({ ...editDraft, email: e.target.value })
+                            }
+                            className="field"
+                          />
+                        </td>
+                        <td>
+                          <select
+                            value={editDraft.role}
+                            onChange={(e) =>
+                              setEditDraft({
+                                ...editDraft,
+                                role: e.target.value as Role,
+                              })
+                            }
+                            className="field"
+                          >
+                            {ROLE_OPTIONS.map((r) => (
+                              <option key={r.value} value={r.value}>
+                                {r.label}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="password"
+                            placeholder="Nova lozinka (neobavezno)"
+                            value={editDraft.password}
+                            onChange={(e) =>
+                              setEditDraft({
+                                ...editDraft,
+                                password: e.target.value,
+                              })
+                            }
+                            className="field mt-2"
+                          />
+                        </td>
+                        <td>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => saveEdit(u._id)}
+                              className="btn-primary btn-sm"
+                            >
+                              Spremi
+                            </button>
+                            <button
+                              onClick={() => setEditId(null)}
+                              className="btn-secondary btn-sm"
+                            >
+                              Odustani
+                            </button>
+                          </div>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="font-medium text-slate-900">{u.name}</td>
+                        <td className="text-slate-700">{u.email}</td>
+                        <td>
+                          <span className={ROLE_BADGE[u.role] ?? 'badge'}>
+                            {ROLE_LABELS[u.role] ?? u.role}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => startEdit(u)}
+                              className="btn-secondary btn-sm"
+                            >
+                              Uredi
+                            </button>
+                            <button
+                              onClick={() => onDelete(u)}
+                              disabled={u._id === currentUser?._id}
+                              title={
+                                u._id === currentUser?._id
+                                  ? 'Ne možete obrisati vlastiti račun'
+                                  : undefined
+                              }
+                              className="btn-danger btn-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              Obriši
+                            </button>
+                          </div>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="text-center text-slate-400 py-6">
+                      Nema rezultata
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </PageShell>
+  );
+}

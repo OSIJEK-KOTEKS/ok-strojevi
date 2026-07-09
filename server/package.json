@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
+    "seed:superadmin": "tsx src/scripts/seedSuperadmin.ts",
     "seed:machines": "tsx src/scripts/seedMachines.ts",
     "seed:sites": "tsx src/scripts/seedSites.ts",
     "seed:locations": "tsx src/scripts/seedSiteLocations.ts"

@@ -1,3 +1,15 @@
+export type Role = 'superadmin' | 'admin' | 'control' | 'user';
+
+export interface ManagedUser {
+  _id: string;
+  name: string;
+  email: string;
+  role: Role;
+  createdAt: string;
+  /** Write-only: sent when creating a user or changing a password; never returned. */
+  password?: string;
+}
+
 export interface Machine {
   _id: string;
   name: string;

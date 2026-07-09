@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { apiFetch, setToken, getToken } from '../api/client';
 
-export type Role = 'admin' | 'control' | 'user';
+export type Role = 'superadmin' | 'admin' | 'control' | 'user';
 
 export interface User {
   _id: string;

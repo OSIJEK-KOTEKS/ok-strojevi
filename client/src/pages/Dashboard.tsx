@@ -2,12 +2,14 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
 const ROLE_LABELS: Record<string, string> = {
+  superadmin: 'Superadministrator',
   admin: 'Administrator',
   control: 'Kontrola',
   user: 'Korisnik',
 };
 
 const ROLE_BADGE: Record<string, string> = {
+  superadmin: 'badge-superadmin',
   admin: 'badge-admin',
   control: 'badge-control',
   user: 'badge-user',
@@ -41,7 +43,7 @@ export function Dashboard() {
           </div>
         </div>
 
-        {user.role === 'admin' && (
+        {(user.role === 'admin' || user.role === 'superadmin') && (
           <section className="card p-5">
             <h2 className="mb-4">Administratorski dio</h2>
             <div className="flex flex-wrap gap-3">
@@ -62,6 +64,20 @@ export function Dashboard() {
                 className="btn-primary"
               >
                 Strojevi
+              </button>
+            </div>
+          </section>
+        )}
+
+        {user.role === 'superadmin' && (
+          <section className="card p-5">
+            <h2 className="mb-4">Superadministratorski dio</h2>
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={() => navigate('/admin/korisnici')}
+                className="btn-primary"
+              >
+                Upravljanje korisnicima
               </button>
             </div>
           </section>

@@ -6,6 +6,7 @@ import { Dashboard } from './pages/Dashboard';
 import { DnevnikRadaStroja } from './pages/DnevnikRadaStroja';
 import { ManageStrojevi } from './pages/ManageStrojevi';
 import { ManageGradilista } from './pages/ManageGradilista';
+import { ManageKorisnici } from './pages/ManageKorisnici';
 import { DnevniciRada } from './pages/DnevniciRada';
 
 export default function App() {
@@ -33,7 +34,7 @@ export default function App() {
           <Route
             path="/admin/strojevi"
             element={
-              <ProtectedRoute roles={['admin']}>
+              <ProtectedRoute roles={['admin', 'superadmin']}>
                 <ManageStrojevi />
               </ProtectedRoute>
             }
@@ -41,7 +42,7 @@ export default function App() {
           <Route
             path="/admin/gradilista"
             element={
-              <ProtectedRoute roles={['admin']}>
+              <ProtectedRoute roles={['admin', 'superadmin']}>
                 <ManageGradilista />
               </ProtectedRoute>
             }
@@ -49,8 +50,16 @@ export default function App() {
           <Route
             path="/admin/dnevnici"
             element={
-              <ProtectedRoute roles={['admin']}>
+              <ProtectedRoute roles={['admin', 'superadmin']}>
                 <DnevniciRada />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/korisnici"
+            element={
+              <ProtectedRoute roles={['superadmin']}>
+                <ManageKorisnici />
               </ProtectedRoute>
             }
           />

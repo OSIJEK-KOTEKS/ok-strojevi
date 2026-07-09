@@ -16,11 +16,21 @@ export async function register(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // Only allow elevated roles to be set by an existing admin.
+  // Only allow elevated roles to be set by an existing admin or superadmin.
+  const requesterRole = req.auth?.role;
   let assignedRole: Role = 'user';
   if (role && ROLES.includes(role)) {
-    if (role !== 'user' && req.auth?.role !== 'admin') {
+    if (
+      role !== 'user' &&
+      requesterRole !== 'admin' &&
+      requesterRole !== 'superadmin'
+    ) {
       res.status(403).json({ error: 'Samo administrator može dodijeliti ovu ulogu' });
+      return;
+    }
+    // Only a superadmin may grant the superadmin role.
+    if (role === 'superadmin' && requesterRole !== 'superadmin') {
+      res.status(403).json({ error: 'Samo superadministrator može dodijeliti ovu ulogu' });
       return;
     }
     assignedRole = role;

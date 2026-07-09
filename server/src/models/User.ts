@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import bcrypt from 'bcryptjs';
 
-export const ROLES = ['admin', 'control', 'user'] as const;
+export const ROLES = ['superadmin', 'admin', 'control', 'user'] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface IUser extends Document {

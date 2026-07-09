@@ -62,6 +62,9 @@
   .badge {
     @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
   }
+  .badge-superadmin {
+    @apply badge bg-rose-100 text-rose-800;
+  }
   .badge-admin {
     @apply badge bg-purple-100 text-purple-800;
   }
