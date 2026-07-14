@@ -63,7 +63,12 @@ export function OvjereTankiranja() {
 
               <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm grid grid-cols-2 gap-x-6 gap-y-1">
                 <Row label="M.B." value={l.gorivo?.mb ?? '—'} />
-                <Row label="Sati" value={l.gorivo?.sati ?? '—'} />
+                <Row
+                  label="Litara"
+                  value={
+                    l.gorivo?.litara === undefined ? '—' : `${l.gorivo.litara} l`
+                  }
+                />
               </div>
 
               <div className="flex gap-2">

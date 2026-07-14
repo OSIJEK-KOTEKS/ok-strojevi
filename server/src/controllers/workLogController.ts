@@ -20,7 +20,6 @@ function str(v: unknown): string | undefined {
 function parseParams(raw: unknown): IWorkLogParams {
   const p = (raw ?? {}) as Record<string, unknown>;
   return {
-    motobrojilo: num(p.motobrojilo),
     pocetno: num(p.pocetno),
     zavrsno: num(p.zavrsno),
     ukupno: num(p.ukupno),
@@ -89,13 +88,13 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     return;
   }
 
-  // Fueling: "Da li ste točili gorivo?" — when yes, M.B., Sati and the
+  // Fueling: "Da li ste točili gorivo?" — when yes, M.B., Litara and the
   // verifying user (Ovjera tankiranja) are required.
   const gRaw = (body.gorivo ?? {}) as Record<string, unknown>;
   let gorivo: {
     tankirano: boolean;
     mb?: number;
-    sati?: string;
+    litara?: number;
     ovjeraTankiranja?: typeof user._id;
     ovjeraTankiranjaName?: string;
     ovjeraStatus?: 'pending' | 'approved' | 'denied';
@@ -103,14 +102,14 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
 
   if (gRaw.tankirano === true) {
     const mb = num(gRaw.mb);
-    const sati = str(gRaw.sati);
+    const litara = num(gRaw.litara);
     const ovjeraId = gRaw.ovjeraTankiranjaId;
     if (mb === undefined) {
       res.status(400).json({ error: 'M.B. je obavezan kada je gorivo točeno' });
       return;
     }
-    if (!sati) {
-      res.status(400).json({ error: 'Sati su obavezni kada je gorivo točeno' });
+    if (litara === undefined) {
+      res.status(400).json({ error: 'Litara su obavezne kada je gorivo točeno' });
       return;
     }
     if (!ovjeraId) {
@@ -125,7 +124,7 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     gorivo = {
       tankirano: true,
       mb,
-      sati,
+      litara,
       ovjeraTankiranja: ovjeraUser._id,
       ovjeraTankiranjaName: ovjeraUser.name,
       // Awaits the chosen verifier's approve/deny decision.

@@ -50,7 +50,7 @@ export type OvjeraStatus = 'pending' | 'approved' | 'denied';
 export interface Gorivo {
   tankirano: boolean;
   mb?: number;
-  sati?: string;
+  litara?: number;
   ovjeraTankiranjaName?: string;
   ovjeraStatus?: OvjeraStatus;
   ovjeraResolvedAt?: string;
@@ -64,7 +64,6 @@ export interface Potvrda {
 }
 
 export interface WorkLogParams {
-  motobrojilo?: number;
   pocetno?: number;
   zavrsno?: number;
   ukupno?: number;

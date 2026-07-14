@@ -12,7 +12,7 @@ export type OvjeraStatus = 'pending' | 'approved' | 'denied';
 export interface IGorivo {
   tankirano: boolean;
   mb?: number;
-  sati?: string; // HH:MM as picked in the form
+  litara?: number; // litres filled up
   ovjeraTankiranja?: Types.ObjectId;
   ovjeraTankiranjaName?: string; // denormalized name of the verifying user
   // Approval workflow: set to 'pending' when a verifier is chosen, then
@@ -34,7 +34,6 @@ export interface IPotvrda {
 }
 
 export interface IWorkLogParams {
-  motobrojilo?: number;
   pocetno?: number;
   zavrsno?: number;
   ukupno?: number;
@@ -88,7 +87,7 @@ const gorivoSchema = new Schema<IGorivo>(
   {
     tankirano: { type: Boolean, required: true, default: false },
     mb: { type: Number },
-    sati: { type: String, trim: true },
+    litara: { type: Number },
     ovjeraTankiranja: { type: Schema.Types.ObjectId, ref: 'User' },
     ovjeraTankiranjaName: { type: String, trim: true },
     ovjeraStatus: { type: String, enum: ['pending', 'approved', 'denied'] },
@@ -114,7 +113,6 @@ const potvrdaSchema = new Schema<IPotvrda>(
 
 const paramsSchema = new Schema<IWorkLogParams>(
   {
-    motobrojilo: { type: Number },
     pocetno: { type: Number },
     zavrsno: { type: Number },
     ukupno: { type: Number },

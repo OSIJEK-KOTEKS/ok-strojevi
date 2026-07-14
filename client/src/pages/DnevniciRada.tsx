@@ -20,7 +20,6 @@ const OVJERA_STATUS_LABEL: Record<string, string> = {
 };
 
 const PARAM_LABELS: { key: keyof WorkLogParams; label: string; suffix?: string }[] = [
-  { key: 'motobrojilo', label: 'Motobrojilo' },
   { key: 'pocetno', label: 'Početno' },
   { key: 'zavrsno', label: 'Završno' },
   { key: 'ukupno', label: 'Ukupno' },
@@ -125,7 +124,12 @@ function WorkLogDetailModal({ log, onClose }: { log: WorkLog; onClose: () => voi
           {log.gorivo?.tankirano && (
             <>
               <DetailRow label="M.B." value={fmt(log.gorivo.mb)} />
-              <DetailRow label="Sati" value={log.gorivo.sati ?? '—'} />
+              <DetailRow
+                label="Litara"
+                value={
+                  log.gorivo.litara === undefined ? '—' : `${log.gorivo.litara} l`
+                }
+              />
               <DetailRow
                 label="Ovjera tankiranja"
                 value={log.gorivo.ovjeraTankiranjaName ?? '—'}

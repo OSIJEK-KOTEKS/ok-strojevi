@@ -15,7 +15,6 @@ const MAZIVA = [
 type MazivoKey = (typeof MAZIVA)[number]['key'];
 
 const EMPTY_PARAMS = {
-  motobrojilo: '',
   pocetno: '',
   zavrsno: '',
   ukupno: '',
@@ -84,62 +83,6 @@ function NumField({
   );
 }
 
-const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
-const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
-
-/**
- * 24-hour time picker (HH:MM) built from two <select>s so it never falls back
- * to a locale-dependent AM/PM format the way `input[type=time]` does. Value is
- * an "HH:MM" string, or '' when nothing is chosen.
- */
-function TimeSelect({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const [hh = '', mm = ''] = value ? value.split(':') : [];
-  const update = (h: string, m: string) => {
-    onChange(!h && !m ? '' : `${h || '00'}:${m || '00'}`);
-  };
-  return (
-    <div className="flex items-center gap-2">
-      <select
-        aria-label="Sat"
-        value={hh}
-        onChange={(e) => update(e.target.value, mm)}
-        className="field"
-      >
-        <option value="" disabled>
-          Sat
-        </option>
-        {HOURS.map((h) => (
-          <option key={h} value={h}>
-            {h}
-          </option>
-        ))}
-      </select>
-      <span className="text-slate-500">:</span>
-      <select
-        aria-label="Minuta"
-        value={mm}
-        onChange={(e) => update(hh, e.target.value)}
-        className="field"
-      >
-        <option value="" disabled>
-          Min
-        </option>
-        {MINUTES.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 // Swedish locale formats as YYYY-MM-DD, matching the `input[type=date]` value format.
 function todayIso(): string {
   return new Date().toLocaleDateString('sv-SE');
@@ -160,7 +103,7 @@ export function DnevnikRadaStroja() {
   // Fueling: "Da li ste točili gorivo?" — '' until answered (required).
   const [tankirano, setTankirano] = useState<'' | 'da' | 'ne'>('');
   const [gorivoMb, setGorivoMb] = useState('');
-  const [gorivoSati, setGorivoSati] = useState('');
+  const [gorivoLitara, setGorivoLitara] = useState('');
   const [ovjera, setOvjera] = useState<UserOption | null>(null);
 
   // "Rad potvrđuje" — control-role user who must confirm this log (required).
@@ -220,6 +163,9 @@ export function DnevnikRadaStroja() {
 
   // Ukupno is derived: Završno − Početno when both are valid numbers,
   // otherwise blank. Never negative (clamped to 0). The field is read-only.
+  //
+  // Stroj and Strojar default to that same value. They stay editable, so a
+  // manual override survives — until Početno/Završno change and re-sync them.
   useEffect(() => {
     const p = parseFloat(params.pocetno.replace(',', '.'));
     const z = parseFloat(params.zavrsno.replace(',', '.'));
@@ -227,7 +173,11 @@ export function DnevnikRadaStroja() {
       Number.isFinite(p) && Number.isFinite(z)
         ? String(Number(Math.max(0, z - p).toFixed(3)))
         : '';
-    setParams((prev) => (prev.ukupno === ukupno ? prev : { ...prev, ukupno }));
+    setParams((prev) =>
+      prev.ukupno === ukupno && prev.stroj === ukupno && prev.strojar === ukupno
+        ? prev
+        : { ...prev, ukupno, stroj: ukupno, strojar: ukupno }
+    );
   }, [params.pocetno, params.zavrsno]);
 
   async function onSubmit() {
@@ -247,7 +197,7 @@ export function DnevnikRadaStroja() {
     if (tankirano === '') missing.push('Da li ste točili gorivo?');
     if (tankirano === 'da') {
       if (!gorivoMb.trim()) missing.push('M.B.');
-      if (!gorivoSati) missing.push('Sati');
+      if (!gorivoLitara.trim()) missing.push('Litara');
       if (!ovjera) missing.push('Ovjera Tankiranja');
     }
     if (missing.length > 0) {
@@ -273,7 +223,7 @@ export function DnevnikRadaStroja() {
               ? {
                   tankirano: true,
                   mb: gorivoMb,
-                  sati: gorivoSati,
+                  litara: gorivoLitara,
                   ovjeraTankiranjaId: ovjera?._id,
                 }
               : { tankirano: false },
@@ -289,7 +239,7 @@ export function DnevnikRadaStroja() {
       setOpisRezija('');
       setTankirano('');
       setGorivoMb('');
-      setGorivoSati('');
+      setGorivoLitara('');
       setOvjera(null);
       setRadPotvrda(null);
       setParams(EMPTY_PARAMS);
@@ -389,9 +339,8 @@ export function DnevnikRadaStroja() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                <NumField label="Motobrojilo" value={params.motobrojilo} onChange={(v) => setParam('motobrojilo', v)} />
-                <NumField label="Početno" value={params.pocetno} onChange={(v) => setParam('pocetno', v)} required />
-                <NumField label="Završno" value={params.zavrsno} onChange={(v) => setParam('zavrsno', v)} required />
+                <NumField label="Početno" value={params.pocetno} onChange={(v) => setParam('pocetno', v)} suffix="h" required />
+                <NumField label="Završno" value={params.zavrsno} onChange={(v) => setParam('zavrsno', v)} suffix="h" required />
                 <NumField label="Ukupno" value={params.ukupno} onChange={() => {}} readOnly />
                 <NumField label="Održavanje" value={params.odrzavanje} onChange={(v) => setParam('odrzavanje', v)} suffix="h" />
                 <NumField label="Sel. labudicom" value={params.selLabudicom} onChange={(v) => setParam('selLabudicom', v)} suffix="h" />
@@ -497,12 +446,13 @@ export function DnevnikRadaStroja() {
                       onChange={setGorivoMb}
                       required
                     />
-                    <div>
-                      <label className="label">
-                        Sati<span className="text-red-500"> *</span>
-                      </label>
-                      <TimeSelect value={gorivoSati} onChange={setGorivoSati} />
-                    </div>
+                    <NumField
+                      label="Litara"
+                      value={gorivoLitara}
+                      onChange={setGorivoLitara}
+                      suffix="l"
+                      required
+                    />
                     <div className="sm:col-span-2">
                       <label className="label">
                         Ovjera Tankiranja<span className="text-red-500"> *</span>
