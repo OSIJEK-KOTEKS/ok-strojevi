@@ -119,14 +119,24 @@ export function Dashboard() {
           </section>
         )}
 
-        {user.role === 'user' && (
+        {/* Gorivo-flagged users verify fuelings; they neither file machine logs
+            nor have any of their own to review. */}
+        {user.role === 'user' && !user.gorivo && (
           <section className="card p-5">
-            <button
-              onClick={() => navigate('/dnevnik-rada-stroja')}
-              className="btn-primary"
-            >
-              Dnevnik Rada Stroja
-            </button>
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={() => navigate('/dnevnik-rada-stroja')}
+                className="btn-primary"
+              >
+                Dnevnik Rada Stroja
+              </button>
+              <button
+                onClick={() => navigate('/moji-dnevnici')}
+                className="btn-secondary"
+              >
+                Moji dnevnici
+              </button>
+            </div>
           </section>
         )}
 

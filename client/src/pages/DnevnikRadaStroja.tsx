@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
-import { Machine, ConstructionSite, UserOption } from '../api/types';
+import { Machine, ConstructionSite, UserOption, WorkLog } from '../api/types';
 import { Combobox } from '../components/Combobox';
 import { DatePicker } from '../components/DatePicker';
 import { PageShell } from '../components/PageShell';
+
+/** Render a stored number back into the form's string-based state. */
+function toField(n?: number): string {
+  return n === undefined || n === null ? '' : String(n);
+}
 
 const MAZIVA = [
   { key: 'motUlje', label: 'Mot. ulje' },
@@ -90,6 +96,11 @@ function todayIso(): string {
 
 export function DnevnikRadaStroja() {
   const today = todayIso();
+  // Present when the route is /dnevnik-rada-stroja/:id — we're editing that log.
+  const { id } = useParams<{ id: string }>();
+  const isEdit = Boolean(id);
+  const navigate = useNavigate();
+
   const [machines, setMachines] = useState<Machine[]>([]);
   const [sites, setSites] = useState<ConstructionSite[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -133,7 +144,8 @@ export function DnevnikRadaStroja() {
       setDate(today);
       return;
     }
-    if (next !== today) {
+    // Editing an old entry legitimately has an old date, so only nag on new ones.
+    if (!isEdit && next !== today) {
       const ok = window.confirm(
         'Odabrali ste datum koji nije današnji. Jeste li sigurni da želite promijeniti datum?'
       );
@@ -144,29 +156,98 @@ export function DnevnikRadaStroja() {
     setDate(next);
   }
 
+  // The Početno|Završno pair the derive-effect below has already reacted to.
+  // Seeded during prefill so loading a saved log does not overwrite the Stroj /
+  // Strojar values it was saved with.
+  const syncedRange = useRef(`${EMPTY_PARAMS.pocetno}|${EMPTY_PARAMS.zavrsno}`);
+
   useEffect(() => {
-    Promise.all([
+    const lists = Promise.all([
       apiFetch<{ machines: Machine[] }>('/machines'),
       apiFetch<{ sites: ConstructionSite[] }>('/sites'),
       apiFetch<{ users: UserOption[] }>('/users/options'),
       apiFetch<{ users: UserOption[] }>('/users/options/control'),
-    ])
-      .then(([m, s, u, c]) => {
+    ]);
+
+    const existing = id
+      ? apiFetch<{ log: WorkLog }>(`/worklogs/${id}`).then((r) => r.log)
+      : Promise.resolve(null);
+
+    Promise.all([lists, existing])
+      .then(([[m, s, u, c], log]) => {
         setMachines(m.machines);
         setSites(s.sites);
         setUsers(u.users);
         setControlUsers(c.users);
+
+        if (!log) return;
+        // Prefill from the saved log. Selections are matched by id, not name.
+        setDate(log.date);
+        setMachine(m.machines.find((x) => x._id === log.machine) ?? null);
+        setSite(s.sites.find((x) => x._id === log.site) ?? null);
+        setOpisUcinak(log.opisUcinak ?? '');
+        setOpisRezija(log.opisRezija ?? '');
+        setTankirano(log.gorivo?.tankirano ? 'da' : 'ne');
+        setGorivoMb(toField(log.gorivo?.mb));
+        setGorivoLitara(toField(log.gorivo?.litara));
+        setOvjera(
+          u.users.find((x) => x._id === log.gorivo?.ovjeraTankiranja) ?? null
+        );
+        setRadPotvrda(
+          c.users.find((x) => x._id === log.potvrda?.potvrdioId) ?? null
+        );
+
+        const p = log.params ?? {};
+        syncedRange.current = `${toField(p.pocetno)}|${toField(p.zavrsno)}`;
+        setParams({
+          pocetno: toField(p.pocetno),
+          zavrsno: toField(p.zavrsno),
+          ukupno: toField(p.ukupno),
+          odrzavanje: toField(p.odrzavanje),
+          selLabudicom: toField(p.selLabudicom),
+          samohodno: toField(p.samohodno),
+          visaSila: toField(p.visaSila),
+          cekanje: toField(p.cekanje),
+          razlog: p.razlog ?? '',
+          ostvarenoSati: toField(p.ostvarenoSati),
+          stroj: toField(p.stroj),
+          strojar: toField(p.strojar),
+        });
+
+        setMaziva({
+          motUlje: {
+            izmjena: toField(log.maziva?.motUlje?.izmjena),
+            dopuna: toField(log.maziva?.motUlje?.dopuna),
+          },
+          hidraol: {
+            izmjena: toField(log.maziva?.hidraol?.izmjena),
+            dopuna: toField(log.maziva?.hidraol?.dopuna),
+          },
+          at: {
+            izmjena: toField(log.maziva?.at?.izmjena),
+            dopuna: toField(log.maziva?.at?.dopuna),
+          },
+          ostalo: {
+            izmjena: toField(log.maziva?.ostalo?.izmjena),
+            dopuna: toField(log.maziva?.ostalo?.dopuna),
+          },
+        });
       })
       .catch((err) => setLoadError(toErrorMessage(err, 'Greška pri učitavanju podataka')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [id]);
 
   // Ukupno is derived: Završno − Početno when both are valid numbers,
   // otherwise blank. Never negative (clamped to 0). The field is read-only.
   //
   // Stroj and Strojar default to that same value. They stay editable, so a
-  // manual override survives — until Početno/Završno change and re-sync them.
+  // manual override survives — until Početno/Završno actually change and
+  // re-sync them. Prefill seeds `syncedRange`, so loading a log is not a change.
   useEffect(() => {
+    const range = `${params.pocetno}|${params.zavrsno}`;
+    if (syncedRange.current === range) return;
+    syncedRange.current = range;
+
     const p = parseFloat(params.pocetno.replace(',', '.'));
     const z = parseFloat(params.zavrsno.replace(',', '.'));
     const ukupno =
@@ -209,28 +290,35 @@ export function DnevnikRadaStroja() {
 
     setSubmitting(true);
     try {
-      await apiFetch('/worklogs', {
-        method: 'POST',
-        body: JSON.stringify({
-          date,
-          machineId: machine._id,
-          siteId: site._id,
-          potvrdaId: radPotvrda?._id,
-          opisUcinak,
-          opisRezija,
-          gorivo:
-            tankirano === 'da'
-              ? {
-                  tankirano: true,
-                  mb: gorivoMb,
-                  litara: gorivoLitara,
-                  ovjeraTankiranjaId: ovjera?._id,
-                }
-              : { tankirano: false },
-          params,
-          maziva,
-        }),
+      const payload = JSON.stringify({
+        date,
+        machineId: machine._id,
+        siteId: site._id,
+        potvrdaId: radPotvrda?._id,
+        opisUcinak,
+        opisRezija,
+        gorivo:
+          tankirano === 'da'
+            ? {
+                tankirano: true,
+                mb: gorivoMb,
+                litara: gorivoLitara,
+                ovjeraTankiranjaId: ovjera?._id,
+              }
+            : { tankirano: false },
+        params,
+        maziva,
       });
+
+      if (isEdit) {
+        await apiFetch(`/worklogs/${id}`, { method: 'PUT', body: payload });
+        // The edit is recorded and the log is back on the reviewer's queue —
+        // send the user to their list rather than leaving a stale form open.
+        navigate('/moji-dnevnici');
+        return;
+      }
+
+      await apiFetch('/worklogs', { method: 'POST', body: payload });
       setSuccess(true);
       // Clear the entry fields for the next log; keep the date.
       setMachine(null);
@@ -244,6 +332,7 @@ export function DnevnikRadaStroja() {
       setRadPotvrda(null);
       setParams(EMPTY_PARAMS);
       setMaziva(EMPTY_MAZIVA);
+      syncedRange.current = `${EMPTY_PARAMS.pocetno}|${EMPTY_PARAMS.zavrsno}`;
     } catch (err) {
       setError(toErrorMessage(err, 'Greška pri spremanju dnevnika'));
     } finally {
@@ -259,18 +348,30 @@ export function DnevnikRadaStroja() {
     zavrsnoNum < pocetnoNum;
 
   return (
-    <PageShell title="Dnevnik Rada Stroja" maxWidth="max-w-3xl" mainMaxWidth="max-w-xl" error={loadError ?? error}>
+    <PageShell
+      title={isEdit ? 'Uredi dnevnik rada stroja' : 'Dnevnik Rada Stroja'}
+      maxWidth="max-w-3xl"
+      mainMaxWidth="max-w-xl"
+      error={loadError ?? error}
+    >
       <div className="card p-6 space-y-5">
         {loading && <p className="text-slate-500">Učitavanje…</p>}
 
         {!loading && !loadError && (
             <>
+              {isEdit && (
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                  Izmjene se bilježe u povijesti dnevnika. Nakon spremanja dnevnik
+                  ponovno ide na potvrdu.
+                </p>
+              )}
+
               <div>
                 <label className="label" htmlFor="datum">
                   Datum<span className="text-red-500"> *</span>
                 </label>
                 <DatePicker id="datum" value={date} onChange={onDateChange} />
-                {date !== today && (
+                {!isEdit && date !== today && (
                   <p className="mt-1 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
                     Upozorenje: odabrani datum nije današnji.
                   </p>
@@ -494,14 +595,30 @@ export function DnevnikRadaStroja() {
                   Dnevnik je uspješno spremljen.
                 </p>
               )}
-              <button
-                type="button"
-                onClick={onSubmit}
-                disabled={submitting}
-                className="btn-primary w-full"
-              >
-                {submitting ? 'Spremanje…' : 'Spremi dnevnik'}
-              </button>
+              <div className="flex gap-2">
+                {isEdit && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/moji-dnevnici')}
+                    disabled={submitting}
+                    className="btn-secondary"
+                  >
+                    Odustani
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onSubmit}
+                  disabled={submitting}
+                  className="btn-primary flex-1"
+                >
+                  {submitting
+                    ? 'Spremanje…'
+                    : isEdit
+                      ? 'Spremi izmjene'
+                      : 'Spremi dnevnik'}
+                </button>
+              </div>
             </>
           )}
       </div>

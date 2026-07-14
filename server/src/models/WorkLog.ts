@@ -33,6 +33,25 @@ export interface IPotvrda {
   resolvedAt?: Date;
 }
 
+/** One field that changed in an edit, with both values already rendered. */
+export interface IWorkLogChange {
+  field: string; // Croatian label, e.g. "Završno"
+  from: string; // '—' when previously empty
+  to: string;
+}
+
+/**
+ * One edit made to the log after submission. The reviewer sees these, so the
+ * values are stored pre-rendered — a revision must stay readable even if the
+ * schema or the referenced machine/site/user changes later.
+ */
+export interface IWorkLogRevision {
+  editedAt: Date;
+  editedById: Types.ObjectId;
+  editedByName: string;
+  changes: IWorkLogChange[];
+}
+
 export interface IWorkLogParams {
   pocetno?: number;
   zavrsno?: number;
@@ -71,6 +90,8 @@ export interface IWorkLog extends Document {
     at: ILubricant;
     ostalo: ILubricant;
   };
+  /** Append-only edit trail, oldest first. Empty until the log is first edited. */
+  history: IWorkLogRevision[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -129,6 +150,25 @@ const paramsSchema = new Schema<IWorkLogParams>(
   { _id: false }
 );
 
+const changeSchema = new Schema<IWorkLogChange>(
+  {
+    field: { type: String, required: true },
+    from: { type: String, default: '' },
+    to: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
+const revisionSchema = new Schema<IWorkLogRevision>(
+  {
+    editedAt: { type: Date, required: true },
+    editedById: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    editedByName: { type: String, required: true, trim: true },
+    changes: { type: [changeSchema], default: [] },
+  },
+  { _id: false }
+);
+
 const workLogSchema = new Schema<IWorkLog>(
   {
     date: { type: String, required: true },
@@ -151,6 +191,7 @@ const workLogSchema = new Schema<IWorkLog>(
       at: { type: lubricantSchema, default: {} },
       ostalo: { type: lubricantSchema, default: {} },
     },
+    history: { type: [revisionSchema], default: [] },
   },
   { timestamps: true }
 );

@@ -1,5 +1,12 @@
 import { Request, Response } from 'express';
-import { WorkLog, IWorkLogParams, ILubricant } from '../models/WorkLog';
+import { Types } from 'mongoose';
+import {
+  WorkLog,
+  IWorkLog,
+  IWorkLogParams,
+  IWorkLogChange,
+  ILubricant,
+} from '../models/WorkLog';
 import { Machine } from '../models/Machine';
 import { ConstructionSite } from '../models/ConstructionSite';
 import { User } from '../models/User';
@@ -40,65 +47,94 @@ function parseLubricant(raw: unknown): ILubricant {
   return { izmjena: num(l.izmjena), dopuna: num(l.dopuna) };
 }
 
-export async function createWorkLog(req: Request, res: Response): Promise<void> {
-  const body = req.body ?? {};
-  const { machineId, siteId, date } = body;
+/** Fueling fields as submitted, before the approval status is attached. */
+interface GorivoFields {
+  tankirano: boolean;
+  mb?: number;
+  litara?: number;
+  ovjeraTankiranja?: Types.ObjectId;
+  ovjeraTankiranjaName?: string;
+}
+
+/** A submitted log resolved against the DB and fully denormalized. */
+interface ResolvedLog {
+  date: string;
+  machineId: Types.ObjectId;
+  machineName: string;
+  machineInv: string;
+  siteId: Types.ObjectId;
+  siteCode: string;
+  siteName: string;
+  potvrdioId: Types.ObjectId;
+  potvrdioName: string;
+  opisUcinak?: string;
+  opisRezija?: string;
+  gorivo: GorivoFields;
+  params: IWorkLogParams;
+  maziva: Maziva;
+}
+
+interface Maziva {
+  motUlje: ILubricant;
+  hidraol: ILubricant;
+  at: ILubricant;
+  ostalo: ILubricant;
+}
+
+/**
+ * Validate a submitted work-log body and resolve its machine/site/verifier
+ * references. Shared by create and update so the two can never drift apart.
+ * On failure this sends the error response and returns null.
+ */
+async function resolveWorkLogBody(
+  body: Record<string, unknown>,
+  res: Response
+): Promise<ResolvedLog | null> {
+  const { machineId, siteId, date } = body as Record<string, string>;
 
   if (!date || !String(date).trim()) {
     res.status(400).json({ error: 'Datum je obavezan' });
-    return;
+    return null;
   }
   if (!machineId) {
     res.status(400).json({ error: 'Stroj je obavezan' });
-    return;
+    return null;
   }
   if (!siteId) {
     res.status(400).json({ error: 'Gradilište je obavezno' });
-    return;
+    return null;
   }
 
-  const [machine, site, user] = await Promise.all([
+  const [machine, site] = await Promise.all([
     Machine.findById(machineId),
     ConstructionSite.findById(siteId),
-    User.findById(req.auth?.userId),
   ]);
 
   if (!machine) {
     res.status(404).json({ error: 'Stroj nije pronađen' });
-    return;
+    return null;
   }
   if (!site) {
     res.status(404).json({ error: 'Gradilište nije pronađeno' });
-    return;
-  }
-  if (!user) {
-    res.status(401).json({ error: 'Korisnik nije pronađen' });
-    return;
+    return null;
   }
 
   // "Rad potvrđuje" — a kontrola-flagged user who must confirm this log. Required.
   const potvrdaId = body.potvrdaId;
   if (!potvrdaId) {
     res.status(400).json({ error: 'Rad potvrđuje je obavezno' });
-    return;
+    return null;
   }
   const potvrdaUser = await User.findById(potvrdaId);
   if (!potvrdaUser || !potvrdaUser.kontrola) {
     res.status(404).json({ error: 'Odabrani korisnik za potvrdu nije pronađen' });
-    return;
+    return null;
   }
 
   // Fueling: "Da li ste točili gorivo?" — when yes, M.B., Litara and the
   // verifying user (Ovjera tankiranja) are required.
   const gRaw = (body.gorivo ?? {}) as Record<string, unknown>;
-  let gorivo: {
-    tankirano: boolean;
-    mb?: number;
-    litara?: number;
-    ovjeraTankiranja?: typeof user._id;
-    ovjeraTankiranjaName?: string;
-    ovjeraStatus?: 'pending' | 'approved' | 'denied';
-  } = { tankirano: false };
+  let gorivo: GorivoFields = { tankirano: false };
 
   if (gRaw.tankirano === true) {
     const mb = num(gRaw.mb);
@@ -106,20 +142,20 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     const ovjeraId = gRaw.ovjeraTankiranjaId;
     if (mb === undefined) {
       res.status(400).json({ error: 'M.B. je obavezan kada je gorivo točeno' });
-      return;
+      return null;
     }
     if (litara === undefined) {
       res.status(400).json({ error: 'Litara su obavezne kada je gorivo točeno' });
-      return;
+      return null;
     }
     if (!ovjeraId) {
       res.status(400).json({ error: 'Ovjera tankiranja je obavezna kada je gorivo točeno' });
-      return;
+      return null;
     }
     const ovjeraUser = await User.findById(ovjeraId);
     if (!ovjeraUser) {
       res.status(404).json({ error: 'Odabrani korisnik za ovjeru nije pronađen' });
-      return;
+      return null;
     }
     gorivo = {
       tankirano: true,
@@ -127,32 +163,24 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
       litara,
       ovjeraTankiranja: ovjeraUser._id,
       ovjeraTankiranjaName: ovjeraUser.name,
-      // Awaits the chosen verifier's approve/deny decision.
-      ovjeraStatus: 'pending',
     };
   }
 
   const maziva = (body.maziva ?? {}) as Record<string, unknown>;
 
-  const log = await WorkLog.create({
+  return {
     date: String(date).trim(),
-    machine: machine._id,
-    site: site._id,
-    createdBy: user._id,
+    machineId: machine._id,
     machineName: machine.name,
     machineInv: machine.inv,
+    siteId: site._id,
     siteCode: site.code,
     siteName: site.name,
-    createdByName: user.name,
+    potvrdioId: potvrdaUser._id,
+    potvrdioName: potvrdaUser.name,
     opisUcinak: str(body.opisUcinak),
     opisRezija: str(body.opisRezija),
     gorivo,
-    potvrda: {
-      potvrdioId: potvrdaUser._id,
-      potvrdioName: potvrdaUser.name,
-      // Awaits the chosen confirmer's approve/deny decision.
-      status: 'pending',
-    },
     params: parseParams(body.params),
     maziva: {
       motUlje: parseLubricant(maziva.motUlje),
@@ -160,6 +188,52 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
       at: parseLubricant(maziva.at),
       ostalo: parseLubricant(maziva.ostalo),
     },
+  };
+}
+
+export async function createWorkLog(req: Request, res: Response): Promise<void> {
+  const user = await User.findById(req.auth?.userId);
+  if (!user) {
+    res.status(401).json({ error: 'Korisnik nije pronađen' });
+    return;
+  }
+
+  // Gorivo-flagged users verify fuelings; they don't operate machines, so they
+  // may not file work logs. Enforced here too — hiding the form is not a control.
+  if (user.gorivo) {
+    res.status(403).json({ error: 'Nemate ovlasti za unos dnevnika rada stroja' });
+    return;
+  }
+
+  const r = await resolveWorkLogBody(req.body ?? {}, res);
+  if (!r) return;
+
+  const log = await WorkLog.create({
+    date: r.date,
+    machine: r.machineId,
+    site: r.siteId,
+    createdBy: user._id,
+    machineName: r.machineName,
+    machineInv: r.machineInv,
+    siteCode: r.siteCode,
+    siteName: r.siteName,
+    createdByName: user.name,
+    opisUcinak: r.opisUcinak,
+    opisRezija: r.opisRezija,
+    gorivo: {
+      ...r.gorivo,
+      // Awaits the chosen verifier's approve/deny decision.
+      ovjeraStatus: r.gorivo.tankirano ? 'pending' : undefined,
+    },
+    potvrda: {
+      potvrdioId: r.potvrdioId,
+      potvrdioName: r.potvrdioName,
+      // Awaits the chosen confirmer's approve/deny decision.
+      status: 'pending',
+    },
+    params: r.params,
+    maziva: r.maziva,
+    history: [],
   });
 
   res.status(201).json({ log });
@@ -169,6 +243,229 @@ export async function listWorkLogs(_req: Request, res: Response): Promise<void> 
   // Newest first; by entered date, then by creation time as a tiebreaker.
   const logs = await WorkLog.find().sort({ date: -1, createdAt: -1 });
   res.json({ logs });
+}
+
+/**
+ * The current user's own submissions. Scoped to `createdBy` on the server so a
+ * regular user can never read anyone else's logs, whatever the client asks for.
+ */
+export async function listMyWorkLogs(req: Request, res: Response): Promise<void> {
+  const logs = await WorkLog.find({ createdBy: req.auth?.userId }).sort({
+    date: -1,
+    createdAt: -1,
+  });
+  res.json({ logs });
+}
+
+/** Render a value the way the reviewer should read it in the history. */
+function show(v: unknown): string {
+  if (v === undefined || v === null || v === '') return '—';
+  return String(v);
+}
+
+const PARAM_LABELS: [keyof IWorkLogParams, string][] = [
+  ['pocetno', 'Početno'],
+  ['zavrsno', 'Završno'],
+  ['ukupno', 'Ukupno'],
+  ['odrzavanje', 'Održavanje'],
+  ['selLabudicom', 'Sel. labudicom'],
+  ['samohodno', 'Samohodno'],
+  ['visaSila', 'Viša sila'],
+  ['cekanje', 'Čekanje'],
+  ['razlog', 'Razlog'],
+  ['ostvarenoSati', 'Ostvareno sati'],
+  ['stroj', 'Stroj (sati)'],
+  ['strojar', 'Strojar (sati)'],
+];
+
+const MAZIVO_LABELS: [keyof Maziva, string][] = [
+  ['motUlje', 'Mot. ulje'],
+  ['hidraol', 'Hidraol'],
+  ['at', 'AT'],
+  ['ostalo', 'Ostalo'],
+];
+
+// Tagged "(gorivo)" so the work-log confirmer, who sees every changed field in
+// one list, can tell at a glance which ones belong to the fueling.
+const LABEL_MB = 'M.B. (gorivo)';
+const LABEL_LITARA = 'Litara (gorivo)';
+
+/** Everything a user can change, flattened to `label -> rendered value`. */
+function flatten(l: {
+  date: string;
+  machineName: string;
+  machineInv: string;
+  siteCode: string;
+  siteName: string;
+  opisUcinak?: string;
+  opisRezija?: string;
+  potvrdioName: string;
+  gorivo: { tankirano: boolean; mb?: number; litara?: number; ovjeraTankiranjaName?: string };
+  params: IWorkLogParams;
+  maziva: Maziva;
+}): Record<string, string> {
+  const flat: Record<string, string> = {
+    Datum: show(l.date),
+    Stroj: `${l.machineName} (${l.machineInv})`,
+    Gradilište: `${l.siteCode} — ${l.siteName}`,
+    'Opis rada u učinku': show(l.opisUcinak),
+    'Opis rada u režiji': show(l.opisRezija),
+    'Rad potvrđuje': show(l.potvrdioName),
+    'Točeno gorivo': l.gorivo.tankirano ? 'Da' : 'Ne',
+    [LABEL_MB]: show(l.gorivo.mb),
+    [LABEL_LITARA]: show(l.gorivo.litara),
+    'Ovjera tankiranja': show(l.gorivo.ovjeraTankiranjaName),
+  };
+  PARAM_LABELS.forEach(([key, label]) => {
+    flat[label] = show(l.params?.[key]);
+  });
+  MAZIVO_LABELS.forEach(([key, label]) => {
+    flat[`${label} — izmjena`] = show(l.maziva?.[key]?.izmjena);
+    flat[`${label} — dopuna`] = show(l.maziva?.[key]?.dopuna);
+  });
+  return flat;
+}
+
+// The bare labels used before the "(gorivo)" suffix was added. Revisions stored
+// back then still carry them, so both spellings must keep matching.
+const LEGACY_FUEL_LABELS = ['M.B.', 'Litara'];
+
+/** Fields whose change requires the fuel verifier to look again. */
+const GORIVO_FIELDS = [
+  'Točeno gorivo',
+  'Ovjera tankiranja',
+  LABEL_MB,
+  LABEL_LITARA,
+  ...LEGACY_FUEL_LABELS,
+];
+
+/**
+ * The only edited fields a fuel verifier is shown. Narrower than GORIVO_FIELDS:
+ * a change of verifier or of "točeno gorivo" sends the entry back to them, but
+ * the figures they actually sign off on are M.B. and Litara.
+ */
+const OVJERA_VISIBLE_FIELDS = [LABEL_MB, LABEL_LITARA, ...LEGACY_FUEL_LABELS];
+
+function diff(
+  before: Record<string, string>,
+  after: Record<string, string>
+): IWorkLogChange[] {
+  return Object.keys(after)
+    .filter((k) => before[k] !== after[k])
+    .map((k) => ({ field: k, from: before[k] ?? '—', to: after[k] }));
+}
+
+/** True when the caller may read this log: its author, or any admin. */
+function canRead(log: IWorkLog, req: Request): boolean {
+  const role = req.auth?.role;
+  if (role === 'admin' || role === 'superadmin') return true;
+  return String(log.createdBy) === req.auth?.userId;
+}
+
+/** A single log, for the edit form. Author or admin only. */
+export async function getWorkLog(req: Request, res: Response): Promise<void> {
+  const log = await WorkLog.findById(req.params.id);
+  if (!log) {
+    res.status(404).json({ error: 'Dnevnik nije pronađen' });
+    return;
+  }
+  if (!canRead(log, req)) {
+    res.status(403).json({ error: 'Nemate ovlasti za ovaj dnevnik' });
+    return;
+  }
+  res.json({ log });
+}
+
+/**
+ * Edit an existing log. Only its author may do this. Every change is recorded
+ * in `history`, and the log goes back to 'pending' so the reviewer confirms the
+ * corrected version — an approval must always refer to the data it approved.
+ * If the fueling block changed, its ovjera is reset for the same reason.
+ */
+export async function updateWorkLog(req: Request, res: Response): Promise<void> {
+  const log = await WorkLog.findById(req.params.id);
+  if (!log) {
+    res.status(404).json({ error: 'Dnevnik nije pronađen' });
+    return;
+  }
+
+  const user = await User.findById(req.auth?.userId);
+  if (!user) {
+    res.status(401).json({ error: 'Korisnik nije pronađen' });
+    return;
+  }
+  // Authors only — admins can review and delete, but not rewrite someone's log.
+  if (String(log.createdBy) !== req.auth?.userId) {
+    res.status(403).json({ error: 'Možete uređivati samo vlastite dnevnike' });
+    return;
+  }
+
+  const r = await resolveWorkLogBody(req.body ?? {}, res);
+  if (!r) return;
+
+  const before = flatten({
+    date: log.date,
+    machineName: log.machineName,
+    machineInv: log.machineInv,
+    siteCode: log.siteCode,
+    siteName: log.siteName,
+    opisUcinak: log.opisUcinak,
+    opisRezija: log.opisRezija,
+    potvrdioName: log.potvrda.potvrdioName,
+    gorivo: log.gorivo,
+    params: log.params,
+    maziva: log.maziva,
+  });
+  const after = flatten(r);
+  const changes = diff(before, after);
+
+  if (changes.length === 0) {
+    res.json({ log });
+    return;
+  }
+
+  const gorivoChanged = changes.some((c) => GORIVO_FIELDS.includes(c.field));
+
+  log.date = r.date;
+  log.machine = r.machineId;
+  log.machineName = r.machineName;
+  log.machineInv = r.machineInv;
+  log.site = r.siteId;
+  log.siteCode = r.siteCode;
+  log.siteName = r.siteName;
+  log.opisUcinak = r.opisUcinak;
+  log.opisRezija = r.opisRezija;
+  log.params = r.params;
+  log.maziva = r.maziva;
+
+  log.gorivo = {
+    ...r.gorivo,
+    // Keep the existing decision unless the fueling data itself changed.
+    ovjeraStatus: r.gorivo.tankirano
+      ? gorivoChanged
+        ? 'pending'
+        : log.gorivo.ovjeraStatus ?? 'pending'
+      : undefined,
+    ovjeraResolvedAt: gorivoChanged ? undefined : log.gorivo.ovjeraResolvedAt,
+  };
+
+  // The work log itself always goes back for re-confirmation.
+  log.potvrda = {
+    potvrdioId: r.potvrdioId,
+    potvrdioName: r.potvrdioName,
+    status: 'pending',
+    resolvedAt: undefined,
+  };
+
+  log.history.push({
+    editedAt: new Date(),
+    editedById: user._id as Types.ObjectId,
+    editedByName: user.name,
+    changes,
+  });
+
+  await log.save();
+  res.json({ log });
 }
 
 export async function deleteWorkLog(req: Request, res: Response): Promise<void> {
@@ -190,7 +487,24 @@ export async function listPendingOvjere(req: Request, res: Response): Promise<vo
     'gorivo.ovjeraTankiranja': req.auth?.userId,
     'gorivo.ovjeraStatus': 'pending',
   }).sort({ date: -1, createdAt: -1 });
-  res.json({ logs });
+
+  // The fuel verifier signs off on the fueling only, so the edit trail they get
+  // is cut down to the fuel fields. Done here rather than in the UI: filtering
+  // client-side would still ship the rest of the changes to their browser.
+  const scoped = logs.map((log) => {
+    const json = log.toJSON() as Record<string, unknown>;
+    const history = (log.history ?? [])
+      .map((rev) => ({
+        editedAt: rev.editedAt,
+        editedByName: rev.editedByName,
+        changes: rev.changes.filter((c) => OVJERA_VISIBLE_FIELDS.includes(c.field)),
+      }))
+      // An edit that touched nothing about the fueling is not their business.
+      .filter((rev) => rev.changes.length > 0);
+    return { ...json, history };
+  });
+
+  res.json({ logs: scoped });
 }
 
 /** Approve or deny a fueling entry. Only the chosen verifier may resolve it. */

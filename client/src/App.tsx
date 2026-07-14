@@ -10,6 +10,7 @@ import { ManageKorisnici } from './pages/ManageKorisnici';
 import { DnevniciRada } from './pages/DnevniciRada';
 import { OvjereTankiranja } from './pages/OvjereTankiranja';
 import { PotvrdeRada } from './pages/PotvrdeRada';
+import { MojiDnevnici } from './pages/MojiDnevnici';
 
 export default function App() {
   return (
@@ -28,8 +29,24 @@ export default function App() {
           <Route
             path="/dnevnik-rada-stroja"
             element={
-              <ProtectedRoute roles={['user']}>
+              <ProtectedRoute roles={['user']} allow={(u) => !u.gorivo}>
                 <DnevnikRadaStroja />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dnevnik-rada-stroja/:id"
+            element={
+              <ProtectedRoute roles={['user']} allow={(u) => !u.gorivo}>
+                <DnevnikRadaStroja />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/moji-dnevnici"
+            element={
+              <ProtectedRoute allow={(u) => !u.gorivo}>
+                <MojiDnevnici />
               </ProtectedRoute>
             }
           />

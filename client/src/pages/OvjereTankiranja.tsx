@@ -4,6 +4,7 @@ import { toErrorMessage } from '../api/errors';
 import { WorkLog } from '../api/types';
 import { PageShell } from '../components/PageShell';
 import { formatDateHr } from '../components/DatePicker';
+import { EditHistory } from '../components/EditHistory';
 
 export function OvjereTankiranja() {
   const [logs, setLogs] = useState<WorkLog[]>([]);
@@ -70,6 +71,8 @@ export function OvjereTankiranja() {
                   }
                 />
               </div>
+
+              <EditHistory history={l.history} />
 
               <div className="flex gap-2">
                 <button

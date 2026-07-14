@@ -2,6 +2,9 @@ import { Router } from 'express';
 import {
   createWorkLog,
   listWorkLogs,
+  listMyWorkLogs,
+  getWorkLog,
+  updateWorkLog,
   deleteWorkLog,
   listPendingOvjere,
   resolveOvjera,
@@ -15,6 +18,8 @@ const router = Router();
 
 // Any authenticated user can submit a daily machine log…
 router.post('/', requireAuth, asyncHandler(createWorkLog));
+// …and review their own submissions (server-scoped to createdBy)…
+router.get('/mine', requireAuth, asyncHandler(listMyWorkLogs));
 // …a chosen verifier can list and resolve fueling approvals assigned to them…
 router.get('/ovjere/pending', requireAuth, asyncHandler(listPendingOvjere));
 router.patch('/:id/ovjera', requireAuth, asyncHandler(resolveOvjera));
@@ -23,6 +28,10 @@ router.get('/potvrde/pending', requireAuth, asyncHandler(listPendingPotvrde));
 router.patch('/:id/potvrda', requireAuth, asyncHandler(resolvePotvrda));
 // …only admins can review all submissions…
 router.get('/', ...adminOnly, asyncHandler(listWorkLogs));
+// …an author can fetch and edit their own log (every edit is recorded in its
+// history). Declared after the literal paths above so `/mine` still wins.
+router.get('/:id', requireAuth, asyncHandler(getWorkLog));
+router.put('/:id', requireAuth, asyncHandler(updateWorkLog));
 // …and only a superadmin can delete them.
 router.delete('/:id', ...superadminOnly, asyncHandler(deleteWorkLog));
 
