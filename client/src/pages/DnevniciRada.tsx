@@ -69,6 +69,14 @@ function WorkLogDetailModal({ log, onClose }: { log: WorkLog; onClose: () => voi
           <DetailRow label="Stroj" value={`${log.machineName} (${log.machineInv})`} />
           <DetailRow label="Gradilište" value={`${log.siteCode} — ${log.siteName}`} />
           <DetailRow label="Korisnik" value={log.createdByName} />
+          <DetailRow
+            label="Rad potvrđuje"
+            value={log.potvrda?.potvrdioName ?? '—'}
+          />
+          <DetailRow
+            label="Status potvrde"
+            value={OVJERA_STATUS_LABEL[log.potvrda?.status ?? ''] ?? '—'}
+          />
         </div>
 
         {(log.opisUcinak || log.opisRezija) && (

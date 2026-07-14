@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import bcrypt from 'bcryptjs';
 
-export const ROLES = ['superadmin', 'admin', 'control', 'user'] as const;
+export const ROLES = ['superadmin', 'admin', 'user'] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface IUser extends Document {
@@ -12,6 +12,9 @@ export interface IUser extends Document {
   // When true, this user is eligible to appear in the "Ovjera tankiranja"
   // (fueling verification) selector on the machine work-log form.
   gorivo: boolean;
+  // When true, this user is eligible to appear in the "Rad potvrđuje" (work
+  // confirmation) selector and to approve/deny work logs assigned to them.
+  kontrola: boolean;
   createdAt: Date;
   updatedAt: Date;
   setPassword(plain: string): Promise<void>;
@@ -36,6 +39,7 @@ const userSchema = new Schema<IUser>(
       required: true,
     },
     gorivo: { type: Boolean, default: false },
+    kontrola: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

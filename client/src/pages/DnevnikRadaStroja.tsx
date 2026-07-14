@@ -150,6 +150,7 @@ export function DnevnikRadaStroja() {
   const [machines, setMachines] = useState<Machine[]>([]);
   const [sites, setSites] = useState<ConstructionSite[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
+  const [controlUsers, setControlUsers] = useState<UserOption[]>([]);
   const [date, setDate] = useState<string>(today);
   const [machine, setMachine] = useState<Machine | null>(null);
   const [site, setSite] = useState<ConstructionSite | null>(null);
@@ -161,6 +162,9 @@ export function DnevnikRadaStroja() {
   const [gorivoMb, setGorivoMb] = useState('');
   const [gorivoSati, setGorivoSati] = useState('');
   const [ovjera, setOvjera] = useState<UserOption | null>(null);
+
+  // "Rad potvrđuje" — control-role user who must confirm this log (required).
+  const [radPotvrda, setRadPotvrda] = useState<UserOption | null>(null);
 
   const [params, setParams] = useState(EMPTY_PARAMS);
   function setParam<K extends keyof typeof params>(key: K, value: string) {
@@ -202,11 +206,13 @@ export function DnevnikRadaStroja() {
       apiFetch<{ machines: Machine[] }>('/machines'),
       apiFetch<{ sites: ConstructionSite[] }>('/sites'),
       apiFetch<{ users: UserOption[] }>('/users/options'),
+      apiFetch<{ users: UserOption[] }>('/users/options/control'),
     ])
-      .then(([m, s, u]) => {
+      .then(([m, s, u, c]) => {
         setMachines(m.machines);
         setSites(s.sites);
         setUsers(u.users);
+        setControlUsers(c.users);
       })
       .catch((err) => setLoadError(toErrorMessage(err, 'Greška pri učitavanju podataka')))
       .finally(() => setLoading(false));
@@ -237,6 +243,7 @@ export function DnevnikRadaStroja() {
     if (!params.zavrsno.trim()) missing.push('Završno');
     if (!params.stroj.trim()) missing.push('Stroj (sati)');
     if (!params.strojar.trim()) missing.push('Strojar');
+    if (!radPotvrda) missing.push('Rad potvrđuje');
     if (tankirano === '') missing.push('Da li ste točili gorivo?');
     if (tankirano === 'da') {
       if (!gorivoMb.trim()) missing.push('M.B.');
@@ -258,6 +265,7 @@ export function DnevnikRadaStroja() {
           date,
           machineId: machine._id,
           siteId: site._id,
+          potvrdaId: radPotvrda?._id,
           opisUcinak,
           opisRezija,
           gorivo:
@@ -283,6 +291,7 @@ export function DnevnikRadaStroja() {
       setGorivoMb('');
       setGorivoSati('');
       setOvjera(null);
+      setRadPotvrda(null);
       setParams(EMPTY_PARAMS);
       setMaziva(EMPTY_MAZIVA);
     } catch (err) {
@@ -510,6 +519,24 @@ export function DnevnikRadaStroja() {
                     </div>
                   </div>
                 )}
+              </div>
+
+              <div>
+                <label className="label">
+                  Rad potvrđuje<span className="text-red-500"> *</span>
+                </label>
+                <Combobox<UserOption>
+                  items={controlUsers}
+                  value={radPotvrda}
+                  onChange={setRadPotvrda}
+                  getKey={(u) => u._id}
+                  getLabel={(u) => u.name}
+                  getSearchableText={(u) => [u.name]}
+                  placeholder="Odaberite korisnika…"
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Odabrani korisnik potvrđuje ovaj dnevnik rada.
+                </p>
               </div>
 
               {success && (

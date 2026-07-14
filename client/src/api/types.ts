@@ -1,4 +1,4 @@
-export type Role = 'superadmin' | 'admin' | 'control' | 'user';
+export type Role = 'superadmin' | 'admin' | 'user';
 
 export interface ManagedUser {
   _id: string;
@@ -7,6 +7,8 @@ export interface ManagedUser {
   role: Role;
   /** Eligible to appear in the "Ovjera tankiranja" selector. */
   gorivo: boolean;
+  /** Eligible to appear in the "Rad potvrđuje" selector and confirm work logs. */
+  kontrola: boolean;
   createdAt: string;
   /** Write-only: sent when creating a user or changing a password; never returned. */
   password?: string;
@@ -54,6 +56,13 @@ export interface Gorivo {
   ovjeraResolvedAt?: string;
 }
 
+/** "Rad potvrđuje" — the kontrola-flagged user chosen to confirm the work log. */
+export interface Potvrda {
+  potvrdioName: string;
+  status: OvjeraStatus;
+  resolvedAt?: string;
+}
+
 export interface WorkLogParams {
   motobrojilo?: number;
   pocetno?: number;
@@ -81,6 +90,7 @@ export interface WorkLog {
   opisUcinak?: string;
   opisRezija?: string;
   gorivo?: Gorivo;
+  potvrda?: Potvrda;
   // params/maziva may be absent on stored logs: Mongoose does not persist
   // empty sub-objects, so a log with no numeric entries omits them entirely.
   params?: WorkLogParams;

@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { apiFetch, setToken, getToken } from '../api/client';
 
-export type Role = 'superadmin' | 'admin' | 'control' | 'user';
+export type Role = 'superadmin' | 'admin' | 'user';
 
 export interface User {
   _id: string;
@@ -16,6 +16,8 @@ export interface User {
   role: Role;
   /** Eligible to be chosen as "Ovjera tankiranja" and to approve fueling logs. */
   gorivo?: boolean;
+  /** Eligible to be chosen as "Rad potvrđuje" and to confirm work logs. */
+  kontrola?: boolean;
 }
 
 interface AuthContextValue {

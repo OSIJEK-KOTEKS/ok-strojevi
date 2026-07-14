@@ -105,5 +105,6 @@ export function useCrudResource<T extends HasId>({
     create,
     update,
     remove,
+    reload: load,
   };
 }

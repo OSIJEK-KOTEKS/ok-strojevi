@@ -7,14 +7,12 @@ import { WorkLog } from '../api/types';
 const ROLE_LABELS: Record<string, string> = {
   superadmin: 'Superadministrator',
   admin: 'Administrator',
-  control: 'Kontrola',
   user: 'Korisnik',
 };
 
 const ROLE_BADGE: Record<string, string> = {
   superadmin: 'badge-superadmin',
   admin: 'badge-admin',
-  control: 'badge-control',
   user: 'badge-user',
 };
 
@@ -30,6 +28,15 @@ export function Dashboard() {
       .then((res) => setPendingOvjere(res.logs.length))
       .catch(() => setPendingOvjere(0));
   }, [user?.gorivo]);
+
+  // Kontrola-flagged users see how many work logs await their confirmation.
+  const [pendingPotvrde, setPendingPotvrde] = useState(0);
+  useEffect(() => {
+    if (!user?.kontrola) return;
+    apiFetch<{ logs: WorkLog[] }>('/worklogs/potvrde/pending')
+      .then((res) => setPendingPotvrde(res.logs.length))
+      .catch(() => setPendingPotvrde(0));
+  }, [user?.kontrola]);
 
   if (!user) return null;
 
@@ -78,30 +85,37 @@ export function Dashboard() {
               >
                 Dnevnici rada
               </button>
-            </div>
-          </section>
-        )}
-
-        {user.role === 'superadmin' && (
-          <section className="card p-5">
-            <h2 className="mb-4">Superadministratorski dio</h2>
-            <div className="flex flex-wrap gap-3">
               <button
                 onClick={() => navigate('/admin/korisnici')}
                 className="btn-primary"
               >
-                Upravljanje korisnicima
+                {user.role === 'superadmin'
+                  ? 'Upravljanje korisnicima'
+                  : 'Pregled korisnika'}
               </button>
             </div>
           </section>
         )}
 
-        {user.role === 'control' && (
+        {user.kontrola && (
           <section className="card p-5">
-            <h2 className="mb-2">Kontrolni dio</h2>
-            <p className="text-slate-600 text-sm">
-              Pregled i provjera zapisa o strojevima.
-            </p>
+            <h2 className="mb-4">Potvrde rada</h2>
+            <button
+              onClick={() => navigate('/potvrde')}
+              className="btn-primary inline-flex items-center gap-2"
+            >
+              Potvrde rada
+              {pendingPotvrde > 0 && (
+                <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-white text-blue-700 text-xs font-semibold">
+                  {pendingPotvrde}
+                </span>
+              )}
+            </button>
+            {pendingPotvrde > 0 && (
+              <p className="mt-2 text-sm text-slate-600">
+                {pendingPotvrde} dnevnik čeka vašu potvrdu.
+              </p>
+            )}
           </section>
         )}
 

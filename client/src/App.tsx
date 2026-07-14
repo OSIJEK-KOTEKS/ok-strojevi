@@ -9,6 +9,7 @@ import { ManageGradilista } from './pages/ManageGradilista';
 import { ManageKorisnici } from './pages/ManageKorisnici';
 import { DnevniciRada } from './pages/DnevniciRada';
 import { OvjereTankiranja } from './pages/OvjereTankiranja';
+import { PotvrdeRada } from './pages/PotvrdeRada';
 
 export default function App() {
   return (
@@ -41,6 +42,14 @@ export default function App() {
             }
           />
           <Route
+            path="/potvrde"
+            element={
+              <ProtectedRoute>
+                <PotvrdeRada />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/admin/strojevi"
             element={
               <ProtectedRoute roles={['admin', 'superadmin']}>
@@ -67,7 +76,7 @@ export default function App() {
           <Route
             path="/admin/korisnici"
             element={
-              <ProtectedRoute roles={['superadmin']}>
+              <ProtectedRoute roles={['admin', 'superadmin']}>
                 <ManageKorisnici />
               </ProtectedRoute>
             }

@@ -17,9 +17,19 @@ export async function listUserOptions(_req: Request, res: Response): Promise<voi
   res.json({ users });
 }
 
+/**
+ * Minimal id+name list of users eligible to be chosen as "Rad potvrđuje" (work
+ * confirmer) on the machine work-log form — only users flagged with `kontrola`.
+ * Available to any authenticated user.
+ */
+export async function listControlUserOptions(_req: Request, res: Response): Promise<void> {
+  const users = await User.find({ kontrola: true }).select('name').sort({ name: 1 });
+  res.json({ users });
+}
+
 /** Create a new user with an explicit role. Superadmin-only. */
 export async function createUser(req: Request, res: Response): Promise<void> {
-  const { name, email, password, role, gorivo } = req.body ?? {};
+  const { name, email, password, role, gorivo, kontrola } = req.body ?? {};
 
   if (!name || !email || !password) {
     res.status(400).json({ error: 'Ime, e-pošta i lozinka su obavezni' });
@@ -43,6 +53,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     email: normalizedEmail,
     role: (role as Role) ?? 'user',
     gorivo: gorivo === true,
+    kontrola: kontrola === true,
   });
   await user.setPassword(String(password));
   await user.save();
@@ -53,7 +64,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
 /** Update a user's name, email, role and (optionally) password. Superadmin-only. */
 export async function updateUser(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
-  const { name, email, password, role, gorivo } = req.body ?? {};
+  const { name, email, password, role, gorivo, kontrola } = req.body ?? {};
 
   const user = await User.findById(id);
   if (!user) {
@@ -108,8 +119,38 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
     user.gorivo = gorivo === true;
   }
 
+  if (kontrola !== undefined) {
+    user.kontrola = kontrola === true;
+  }
+
   if (password !== undefined && String(password).length > 0) {
     await user.setPassword(String(password));
+  }
+
+  await user.save();
+  res.json({ user });
+}
+
+/**
+ * Toggle only the `gorivo` / `kontrola` eligibility flags on a user. Available
+ * to admins and superadmins — unlike the full editor (superadmin-only), this
+ * cannot change name, e-mail, role or password.
+ */
+export async function updateUserFlags(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const { gorivo, kontrola } = req.body ?? {};
+
+  const user = await User.findById(id);
+  if (!user) {
+    res.status(404).json({ error: 'Korisnik nije pronađen' });
+    return;
+  }
+
+  if (gorivo !== undefined) {
+    user.gorivo = gorivo === true;
+  }
+  if (kontrola !== undefined) {
+    user.kontrola = kontrola === true;
   }
 
   await user.save();

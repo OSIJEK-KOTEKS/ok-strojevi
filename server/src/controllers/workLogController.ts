@@ -77,6 +77,18 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     return;
   }
 
+  // "Rad potvrđuje" — a kontrola-flagged user who must confirm this log. Required.
+  const potvrdaId = body.potvrdaId;
+  if (!potvrdaId) {
+    res.status(400).json({ error: 'Rad potvrđuje je obavezno' });
+    return;
+  }
+  const potvrdaUser = await User.findById(potvrdaId);
+  if (!potvrdaUser || !potvrdaUser.kontrola) {
+    res.status(404).json({ error: 'Odabrani korisnik za potvrdu nije pronađen' });
+    return;
+  }
+
   // Fueling: "Da li ste točili gorivo?" — when yes, M.B., Sati and the
   // verifying user (Ovjera tankiranja) are required.
   const gRaw = (body.gorivo ?? {}) as Record<string, unknown>;
@@ -136,6 +148,12 @@ export async function createWorkLog(req: Request, res: Response): Promise<void> 
     opisUcinak: str(body.opisUcinak),
     opisRezija: str(body.opisRezija),
     gorivo,
+    potvrda: {
+      potvrdioId: potvrdaUser._id,
+      potvrdioName: potvrdaUser.name,
+      // Awaits the chosen confirmer's approve/deny decision.
+      status: 'pending',
+    },
     params: parseParams(body.params),
     maziva: {
       motUlje: parseLubricant(maziva.motUlje),
@@ -207,6 +225,50 @@ export async function resolveOvjera(req: Request, res: Response): Promise<void> 
 
   log.gorivo.ovjeraStatus = decision;
   log.gorivo.ovjeraResolvedAt = new Date();
+  await log.save();
+  res.json({ log });
+}
+
+/**
+ * Work logs awaiting the current user's confirmation — i.e. where they were
+ * chosen as "Rad potvrđuje" and the decision is still pending.
+ */
+export async function listPendingPotvrde(req: Request, res: Response): Promise<void> {
+  const logs = await WorkLog.find({
+    'potvrda.potvrdioId': req.auth?.userId,
+    'potvrda.status': 'pending',
+  }).sort({ date: -1, createdAt: -1 });
+  res.json({ logs });
+}
+
+/** Approve or deny a work log. Only the chosen confirmer may resolve it. */
+export async function resolvePotvrda(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const { decision } = req.body ?? {};
+
+  if (decision !== 'approved' && decision !== 'denied') {
+    res.status(400).json({ error: 'Nepoznata odluka' });
+    return;
+  }
+
+  const log = await WorkLog.findById(id);
+  if (!log) {
+    res.status(404).json({ error: 'Dnevnik nije pronađen' });
+    return;
+  }
+
+  if (String(log.potvrda?.potvrdioId ?? '') !== req.auth?.userId) {
+    res.status(403).json({ error: 'Nemate ovlasti za potvrdu ovog dnevnika' });
+    return;
+  }
+
+  if (log.potvrda.status !== 'pending') {
+    res.status(409).json({ error: 'Potvrda je već riješena' });
+    return;
+  }
+
+  log.potvrda.status = decision;
+  log.potvrda.resolvedAt = new Date();
   await log.save();
   res.json({ log });
 }

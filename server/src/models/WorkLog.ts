@@ -21,6 +21,18 @@ export interface IGorivo {
   ovjeraResolvedAt?: Date;
 }
 
+/**
+ * "Rad potvrđuje" — the kontrola-flagged user chosen at submission time to confirm
+ * the whole work log. Always present (required on every log). Status starts at
+ * 'pending' and is resolved by that user to 'approved' or 'denied'.
+ */
+export interface IPotvrda {
+  potvrdioId: Types.ObjectId;
+  potvrdioName: string; // denormalized name of the chosen confirmer
+  status: OvjeraStatus;
+  resolvedAt?: Date;
+}
+
 export interface IWorkLogParams {
   motobrojilo?: number;
   pocetno?: number;
@@ -52,6 +64,7 @@ export interface IWorkLog extends Document {
   opisUcinak?: string;
   opisRezija?: string;
   gorivo: IGorivo;
+  potvrda: IPotvrda;
   params: IWorkLogParams;
   maziva: {
     motUlje: ILubricant;
@@ -80,6 +93,21 @@ const gorivoSchema = new Schema<IGorivo>(
     ovjeraTankiranjaName: { type: String, trim: true },
     ovjeraStatus: { type: String, enum: ['pending', 'approved', 'denied'] },
     ovjeraResolvedAt: { type: Date },
+  },
+  { _id: false }
+);
+
+const potvrdaSchema = new Schema<IPotvrda>(
+  {
+    potvrdioId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    potvrdioName: { type: String, required: true, trim: true },
+    status: {
+      type: String,
+      enum: ['pending', 'approved', 'denied'],
+      required: true,
+      default: 'pending',
+    },
+    resolvedAt: { type: Date },
   },
   { _id: false }
 );
@@ -117,6 +145,7 @@ const workLogSchema = new Schema<IWorkLog>(
     opisUcinak: { type: String, trim: true },
     opisRezija: { type: String, trim: true },
     gorivo: { type: gorivoSchema, default: { tankirano: false } },
+    potvrda: { type: potvrdaSchema, required: true },
     params: { type: paramsSchema, default: {} },
     maziva: {
       motUlje: { type: lubricantSchema, default: {} },

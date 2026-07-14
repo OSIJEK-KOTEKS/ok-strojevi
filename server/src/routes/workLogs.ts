@@ -5,6 +5,8 @@ import {
   deleteWorkLog,
   listPendingOvjere,
   resolveOvjera,
+  listPendingPotvrde,
+  resolvePotvrda,
 } from '../controllers/workLogController';
 import { requireAuth, adminOnly, superadminOnly } from '../middleware/auth';
 import { asyncHandler } from '../utils/asyncHandler';
@@ -16,6 +18,9 @@ router.post('/', requireAuth, asyncHandler(createWorkLog));
 // …a chosen verifier can list and resolve fueling approvals assigned to them…
 router.get('/ovjere/pending', requireAuth, asyncHandler(listPendingOvjere));
 router.patch('/:id/ovjera', requireAuth, asyncHandler(resolveOvjera));
+// …a chosen confirmer (kontrola flag) can list and resolve work-log confirmations…
+router.get('/potvrde/pending', requireAuth, asyncHandler(listPendingPotvrde));
+router.patch('/:id/potvrda', requireAuth, asyncHandler(resolvePotvrda));
 // …only admins can review all submissions…
 router.get('/', ...adminOnly, asyncHandler(listWorkLogs));
 // …and only a superadmin can delete them.
