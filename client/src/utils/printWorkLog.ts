@@ -1,5 +1,6 @@
 import { WorkLog, WorkLogParams } from '../api/types';
 import { OVJERA_STATUS_LABEL } from '../components/WorkLogDetailModal';
+import { formatDateHr, REPORT_HEADER_CSS, reportHeaderHtml } from './reportHeader';
 
 const MAZIVA_LABELS: Record<string, string> = {
   motUlje: 'Mot. ulje',
@@ -54,7 +55,6 @@ function row(label: string, value: string): string {
 
 function buildHtml(log: WorkLog): string {
   const meta = [
-    row('Datum', esc(log.date)),
     row('Stroj', `${esc(log.machineName)} (${esc(log.machineInv)})`),
     row('Gradilište', `${esc(log.siteCode)} — ${esc(log.siteName)}`),
     row('Korisnik', esc(log.createdByName)),
@@ -156,7 +156,15 @@ function buildHtml(log: WorkLog): string {
     line-height: 1.4;
   }
   h1 { font-size: 20px; margin: 0 0 4px; }
-  .sub { color: #64748b; margin: 0 0 20px; font-size: 12px; }
+  .titlebar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+    margin-bottom: 20px;
+  }
+  .datum { font-size: 12px; white-space: nowrap; padding-top: 4px; }
+  .sub { color: #64748b; margin: 0; font-size: 12px; }
   section { margin-bottom: 18px; page-break-inside: avoid; }
   h2 {
     font-size: 13px;
@@ -185,12 +193,22 @@ function buildHtml(log: WorkLog): string {
   .from { color: #b91c1c; text-decoration: line-through; }
   .to { color: #15803d; font-weight: 600; }
   .cf { color: #64748b; }
-  @media print { body { margin: 0; } }
+${REPORT_HEADER_CSS}
+  /* Zero page margins suppress the browser's own print header/footer
+     (date, document title, URL); body padding provides the paper margins. */
+  @page { margin: 0; }
+  @media print { body { margin: 0; padding: 10mm 14mm 12mm; } }
 </style>
 </head>
 <body>
-  <h1>Dnevnik rada stroja</h1>
-  <p class="sub">${esc(log.machineName)} (${esc(log.machineInv)}) — ${esc(log.date)}</p>
+  ${reportHeaderHtml()}
+  <div class="titlebar">
+    <div>
+      <h1>Dnevnik rada stroja</h1>
+      <p class="sub">${esc(log.machineName)} (${esc(log.machineInv)})</p>
+    </div>
+    <div class="datum">Datum: ${esc(formatDateHr(log.date))}</div>
+  </div>
 
   <section><table>${meta}</table></section>
   ${opis}
