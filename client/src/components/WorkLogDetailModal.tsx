@@ -1,5 +1,6 @@
 import { WorkLog, WorkLogParams } from '../api/types';
 import { EditHistory } from './EditHistory';
+import { printWorkLog } from '../utils/printWorkLog';
 
 const MAZIVA_LABELS: Record<string, string> = {
   motUlje: 'Mot. ulje',
@@ -67,9 +68,14 @@ export function WorkLogDetailModal({
       >
         <div className="flex items-start justify-between gap-4">
           <h2>Dnevnik rada stroja</h2>
-          <button onClick={onClose} className="btn-secondary btn-sm">
-            Zatvori
-          </button>
+          <div className="flex gap-2">
+            <button onClick={() => printWorkLog(log)} className="btn-secondary btn-sm">
+              Ispiši / PDF
+            </button>
+            <button onClick={onClose} className="btn-secondary btn-sm">
+              Zatvori
+            </button>
+          </div>
         </div>
 
         <div className="text-sm">
