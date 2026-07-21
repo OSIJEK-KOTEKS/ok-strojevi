@@ -7,6 +7,7 @@ import {
   updateWorkLog,
   deleteWorkLog,
   listPendingOvjere,
+  listOvjere,
   resolveOvjera,
   listPendingPotvrde,
   listPotvrde,
@@ -23,6 +24,7 @@ router.post('/', requireAuth, asyncHandler(createWorkLog));
 router.get('/mine', requireAuth, asyncHandler(listMyWorkLogs));
 // …a chosen verifier can list and resolve fueling approvals assigned to them…
 router.get('/ovjere/pending', requireAuth, asyncHandler(listPendingOvjere));
+router.get('/ovjere', requireAuth, asyncHandler(listOvjere));
 router.patch('/:id/ovjera', requireAuth, asyncHandler(resolveOvjera));
 // …a chosen confirmer (kontrola flag) can list and resolve work-log confirmations…
 router.get('/potvrde/pending', requireAuth, asyncHandler(listPendingPotvrde));

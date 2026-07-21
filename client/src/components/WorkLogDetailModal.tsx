@@ -1,5 +1,6 @@
 import { WorkLog, WorkLogParams } from '../api/types';
 import { EditHistory } from './EditHistory';
+import { formatDateHr } from './DatePicker';
 import { printWorkLog } from '../utils/printWorkLog';
 
 const MAZIVA_LABELS: Record<string, string> = {
@@ -79,7 +80,7 @@ export function WorkLogDetailModal({
         </div>
 
         <div className="text-sm">
-          <DetailRow label="Datum" value={log.date} />
+          <DetailRow label="Datum" value={formatDateHr(log.date)} />
           <DetailRow label="Stroj" value={`${log.machineName} (${log.machineInv})`} />
           <DetailRow label="Gradilište" value={`${log.siteCode} — ${log.siteName}`} />
           <DetailRow label="Korisnik" value={log.createdByName} />

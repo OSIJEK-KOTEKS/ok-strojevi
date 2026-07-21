@@ -26,12 +26,12 @@ function toIso(y: number, m: number, d: number): string {
   return `${y}-${pad2(m + 1)}-${pad2(d)}`;
 }
 
-/** 'yyyy-mm-dd' → 'dd/mm/yyyy'; '' stays ''. */
+/** 'yyyy-mm-dd' → 'dd.mm.yyyy'; '' stays ''. */
 export function formatDateHr(iso: string): string {
   if (!iso) return '';
   const [y, m, d] = iso.split('-');
   if (!y || !m || !d) return iso;
-  return `${d}/${m}/${y}`;
+  return `${d}.${m}.${y}`;
 }
 
 interface Props {
@@ -45,7 +45,7 @@ interface Props {
 }
 
 /**
- * Croatian date picker. Displays the value as dd/mm/yyyy with a calendar
+ * Croatian date picker. Displays the value as dd.mm.yyyy with a calendar
  * popover using Croatian month/day names, and emits an ISO 'yyyy-mm-dd' string.
  * Unlike `<input type="date">`, its format does not depend on the browser locale.
  */
@@ -53,7 +53,7 @@ export function DatePicker({
   value,
   onChange,
   id,
-  placeholder = 'dd/mm/gggg',
+  placeholder = 'dd.mm.gggg',
   allowClear,
 }: Props) {
   const [open, setOpen] = useState(false);

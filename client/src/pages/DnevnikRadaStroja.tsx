@@ -137,7 +137,6 @@ export function DnevnikRadaStroja() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
 
   function onDateChange(next: string) {
     if (!next) {
@@ -262,7 +261,6 @@ export function DnevnikRadaStroja() {
   }, [params.pocetno, params.zavrsno]);
 
   async function onSubmit() {
-    setSuccess(false);
     setError(null);
 
     const missing: string[] = [];
@@ -314,25 +312,18 @@ export function DnevnikRadaStroja() {
         await apiFetch(`/worklogs/${id}`, { method: 'PUT', body: payload });
         // The edit is recorded and the log is back on the reviewer's queue —
         // send the user to their list rather than leaving a stale form open.
-        navigate('/moji-dnevnici');
+        navigate('/moji-dnevnici', {
+          state: { flash: 'Izmjene su spremljene. Dnevnik je ponovno poslan na potvrdu.' },
+        });
         return;
       }
 
       await apiFetch('/worklogs', { method: 'POST', body: payload });
-      setSuccess(true);
-      // Clear the entry fields for the next log; keep the date.
-      setMachine(null);
-      setSite(null);
-      setOpisUcinak('');
-      setOpisRezija('');
-      setTankirano('');
-      setGorivoMb('');
-      setGorivoLitara('');
-      setOvjera(null);
-      setRadPotvrda(null);
-      setParams(EMPTY_PARAMS);
-      setMaziva(EMPTY_MAZIVA);
-      syncedRange.current = `${EMPTY_PARAMS.pocetno}|${EMPTY_PARAMS.zavrsno}`;
+      // Leave the form rather than resetting it in place: the confirmation is
+      // easier to trust next to the submitted log than on an emptied form.
+      navigate('/moji-dnevnici', {
+        state: { flash: 'Dnevnik je uspješno predan i poslan na potvrdu.' },
+      });
     } catch (err) {
       setError(toErrorMessage(err, 'Greška pri spremanju dnevnika'));
     } finally {
@@ -590,11 +581,6 @@ export function DnevnikRadaStroja() {
                 </p>
               </div>
 
-              {success && (
-                <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2">
-                  Dnevnik je uspješno spremljen.
-                </p>
-              )}
               <div className="flex gap-2">
                 {isEdit && (
                   <button

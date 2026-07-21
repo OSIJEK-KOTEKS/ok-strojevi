@@ -11,6 +11,7 @@ import { DnevniciRada } from './pages/DnevniciRada';
 import { OvjereTankiranja } from './pages/OvjereTankiranja';
 import { PotvrdeRada } from './pages/PotvrdeRada';
 import { MojiDnevnici } from './pages/MojiDnevnici';
+import { Izvjestaji } from './pages/Izvjestaji';
 
 export default function App() {
   return (
@@ -87,6 +88,14 @@ export default function App() {
             element={
               <ProtectedRoute roles={['admin', 'superadmin']}>
                 <DnevniciRada />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/izvjestaji"
+            element={
+              <ProtectedRoute roles={['admin', 'superadmin']}>
+                <Izvjestaji />
               </ProtectedRoute>
             }
           />

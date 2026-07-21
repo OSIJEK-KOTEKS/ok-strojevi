@@ -86,6 +86,12 @@ export function Dashboard() {
                 Dnevnici rada
               </button>
               <button
+                onClick={() => navigate('/admin/izvjestaji')}
+                className="btn-primary"
+              >
+                Izvještaji
+              </button>
+              <button
                 onClick={() => navigate('/admin/korisnici')}
                 className="btn-primary"
               >

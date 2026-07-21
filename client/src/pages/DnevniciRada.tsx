@@ -3,13 +3,28 @@ import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
 import { WorkLog } from '../api/types';
 import { PageShell } from '../components/PageShell';
-import { DatePicker } from '../components/DatePicker';
+import { DatePicker, formatDateHr } from '../components/DatePicker';
 import {
   WorkLogDetailModal,
   OVJERA_STATUS_LABEL,
   OVJERA_STATUS_BADGE,
 } from '../components/WorkLogDetailModal';
+import { OdobrioTocenje } from '../components/OdobrioTocenje';
+import { fmtSati } from '../utils/format';
 import { useAuth } from '../auth/AuthContext';
+
+/**
+ * Signed off by both parties: the kontrola user confirmed the work log *and*
+ * the gorivo user verified the fueling. A log with no fueling never collects a
+ * second signature, so it does not qualify.
+ */
+function isFullyConfirmed(l: WorkLog): boolean {
+  return (
+    l.potvrda?.status === 'approved' &&
+    (l.gorivo?.tankirano ?? false) &&
+    l.gorivo?.ovjeraStatus === 'approved'
+  );
+}
 
 export function DnevniciRada() {
   const { user } = useAuth();
@@ -21,6 +36,9 @@ export function DnevniciRada() {
   const [dateFilter, setDateFilter] = useState('');
   const [machineFilter, setMachineFilter] = useState('');
   const [siteFilter, setSiteFilter] = useState('');
+  // "Both confirmations" = the work log confirmed *and* the fueling verified.
+  // A log with no fueling has no second signature, so it is excluded.
+  const [onlyConfirmed, setOnlyConfirmed] = useState(false);
   const [selected, setSelected] = useState<WorkLog | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -71,19 +89,30 @@ export function DnevniciRada() {
         (dateFilter === '' || l.date === dateFilter) &&
         (machineFilter === '' || l.machineInv === machineFilter) &&
         (siteFilter === '' || l.siteCode === siteFilter) &&
+        (!onlyConfirmed || isFullyConfirmed(l)) &&
         [l.date, l.machineName, l.machineInv, l.siteCode, l.siteName, l.createdByName]
           .some((s) => s.toLowerCase().includes(q))
     );
-  }, [logs, filter, dateFilter, machineFilter, siteFilter]);
+  }, [logs, filter, dateFilter, machineFilter, siteFilter, onlyConfirmed]);
+
+  const fullyConfirmedCount = useMemo(
+    () => logs.filter(isFullyConfirmed).length,
+    [logs]
+  );
 
   const anyFilterActive =
-    filter !== '' || dateFilter !== '' || machineFilter !== '' || siteFilter !== '';
+    filter !== '' ||
+    dateFilter !== '' ||
+    machineFilter !== '' ||
+    siteFilter !== '' ||
+    onlyConfirmed;
 
   function clearFilters() {
     setFilter('');
     setDateFilter('');
     setMachineFilter('');
     setSiteFilter('');
+    setOnlyConfirmed(false);
   }
 
   return (
@@ -138,6 +167,16 @@ export function DnevniciRada() {
               </button>
             )}
           </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={onlyConfirmed}
+              onChange={(e) => setOnlyConfirmed(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            Samo dnevnici s obje potvrde (rad i točenje)
+            <span className="text-slate-400">({fullyConfirmedCount})</span>
+          </label>
       </section>
 
       <section className="card overflow-hidden">
@@ -152,11 +191,15 @@ export function DnevniciRada() {
                   <th>Stroj</th>
                   <th>Gradilište</th>
                   <th>Korisnik</th>
+                  <th className="w-24">Stroj (h)</th>
+                  <th className="w-24">Strojar (h)</th>
                   <th className="w-20">Točio</th>
                   <th>Odobrio točenje</th>
                   <th className="w-32">Potvrda</th>
                   <th>Odobrio</th>
-                  <th className={canDelete ? 'w-44' : 'w-28'}>Akcije</th>
+                  {/* Details now open by clicking the row, so this column only
+                      exists for the superadmin's delete action. */}
+                  {canDelete && <th className="w-28">Akcije</th>}
                 </tr>
               </thead>
               <tbody>
@@ -167,13 +210,13 @@ export function DnevniciRada() {
                   const odobrio =
                     status === 'approved' ? l.potvrda?.potvrdioName ?? '—' : '—';
                   const tocio = l.gorivo?.tankirano ?? false;
-                  const odobrioTocenje =
-                    tocio && l.gorivo?.ovjeraStatus === 'approved'
-                      ? l.gorivo?.ovjeraTankiranjaName ?? '—'
-                      : '—';
                   return (
-                    <tr key={l._id}>
-                      <td className="text-slate-700">{l.date}</td>
+                    <tr
+                      key={l._id}
+                      onClick={() => setSelected(l)}
+                      className="cursor-pointer hover:bg-slate-50"
+                    >
+                      <td className="text-slate-700">{formatDateHr(l.date)}</td>
                       <td className="font-medium text-slate-900">
                         {l.machineName}{' '}
                         <span className="text-slate-400 font-normal">({l.machineInv})</span>
@@ -182,6 +225,8 @@ export function DnevniciRada() {
                         {l.siteCode} — {l.siteName}
                       </td>
                       <td className="text-slate-700">{l.createdByName}</td>
+                      <td className="text-slate-700">{fmtSati(l.params?.stroj)}</td>
+                      <td className="text-slate-700">{fmtSati(l.params?.strojar)}</td>
                       <td>
                         {tocio ? (
                           <span className="badge bg-green-100 text-green-800">Da</span>
@@ -189,22 +234,19 @@ export function DnevniciRada() {
                           <span className="badge bg-slate-100 text-slate-600">Ne</span>
                         )}
                       </td>
-                      <td className="text-slate-700">{odobrioTocenje}</td>
+                      <td>
+                        <OdobrioTocenje log={l} />
+                      </td>
                       <td>
                         <span className={OVJERA_STATUS_BADGE[status] ?? 'badge'}>
                           {OVJERA_STATUS_LABEL[status] ?? '—'}
                         </span>
                       </td>
                       <td className="text-slate-700">{odobrio}</td>
-                      <td>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => setSelected(l)}
-                            className="btn-secondary btn-sm"
-                          >
-                            Detalji
-                          </button>
-                          {canDelete && (
+                      {canDelete && (
+                        <td>
+                          {/* Deleting must not also open the detail modal. */}
+                          <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={() => onDelete(l)}
                               disabled={deletingId === l._id}
@@ -212,15 +254,15 @@ export function DnevniciRada() {
                             >
                               {deletingId === l._id ? 'Brisanje…' : 'Obriši'}
                             </button>
-                          )}
-                        </div>
-                      </td>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="text-center text-slate-400 py-6">
+                    <td colSpan={canDelete ? 11 : 10} className="text-center text-slate-400 py-6">
                       Nema dnevnika
                     </td>
                   </tr>

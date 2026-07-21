@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
 import { WorkLog } from '../api/types';
@@ -10,6 +10,8 @@ import {
   OVJERA_STATUS_LABEL,
   OVJERA_STATUS_BADGE,
 } from '../components/WorkLogDetailModal';
+import { OdobrioTocenje } from '../components/OdobrioTocenje';
+import { fmtSati } from '../utils/format';
 
 /**
  * A user's own work-log submissions. The list comes from `/worklogs/mine`,
@@ -18,6 +20,17 @@ import {
  */
 export function MojiDnevnici() {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Confirmation handed over by the form on submit/edit. Cleared from history
+  // right away so a reload or a Back doesn't resurrect a stale message.
+  const [flash, setFlash] = useState<string | null>(
+    (location.state as { flash?: string } | null)?.flash ?? null
+  );
+  useEffect(() => {
+    if (location.state) navigate(location.pathname, { replace: true, state: null });
+    // Runs once: by the next render the state is already gone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [logs, setLogs] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +60,19 @@ export function MojiDnevnici() {
 
   return (
     <PageShell title="Moji dnevnici rada" error={error}>
+      {flash && (
+        <div className="flex items-start justify-between gap-4 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          <span>{flash}</span>
+          <button
+            onClick={() => setFlash(null)}
+            aria-label="Zatvori obavijest"
+            className="text-green-700 hover:text-green-900 leading-none"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <section className="card p-4 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -89,6 +115,8 @@ export function MojiDnevnici() {
                   <th className="w-32">Datum</th>
                   <th>Stroj</th>
                   <th>Gradilište</th>
+                  <th className="w-24">Stroj (h)</th>
+                  <th className="w-24">Strojar (h)</th>
                   <th className="w-20">Točio</th>
                   <th>Odobrio točenje</th>
                   <th className="w-32">Potvrda</th>
@@ -104,10 +132,6 @@ export function MojiDnevnici() {
                   const odobrio =
                     status === 'approved' ? l.potvrda?.potvrdioName ?? '—' : '—';
                   const tocio = l.gorivo?.tankirano ?? false;
-                  const odobrioTocenje =
-                    tocio && l.gorivo?.ovjeraStatus === 'approved'
-                      ? l.gorivo?.ovjeraTankiranjaName ?? '—'
-                      : '—';
                   return (
                     <tr key={l._id}>
                       <td className="text-slate-700">{formatDateHr(l.date)}</td>
@@ -120,6 +144,8 @@ export function MojiDnevnici() {
                       <td className="text-slate-700">
                         {l.siteCode} — {l.siteName}
                       </td>
+                      <td className="text-slate-700">{fmtSati(l.params?.stroj)}</td>
+                      <td className="text-slate-700">{fmtSati(l.params?.strojar)}</td>
                       <td>
                         {tocio ? (
                           <span className="badge bg-green-100 text-green-800">Da</span>
@@ -127,7 +153,9 @@ export function MojiDnevnici() {
                           <span className="badge bg-slate-100 text-slate-600">Ne</span>
                         )}
                       </td>
-                      <td className="text-slate-700">{odobrioTocenje}</td>
+                      <td>
+                        <OdobrioTocenje log={l} />
+                      </td>
                       <td>
                         <span className={OVJERA_STATUS_BADGE[status] ?? 'badge'}>
                           {OVJERA_STATUS_LABEL[status] ?? '—'}
@@ -155,7 +183,7 @@ export function MojiDnevnici() {
                 })}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="text-center text-slate-400 py-6">
+                    <td colSpan={10} className="text-center text-slate-400 py-6">
                       {logs.length === 0
                         ? 'Niste predali nijedan dnevnik.'
                         : 'Nema rezultata'}

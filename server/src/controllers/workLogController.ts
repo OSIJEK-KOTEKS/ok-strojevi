@@ -488,23 +488,41 @@ export async function listPendingOvjere(req: Request, res: Response): Promise<vo
     'gorivo.ovjeraStatus': 'pending',
   }).sort({ date: -1, createdAt: -1 });
 
-  // The fuel verifier signs off on the fueling only, so the edit trail they get
-  // is cut down to the fuel fields. Done here rather than in the UI: filtering
-  // client-side would still ship the rest of the changes to their browser.
-  const scoped = logs.map((log) => {
-    const json = log.toJSON() as Record<string, unknown>;
-    const history = (log.history ?? [])
-      .map((rev) => ({
-        editedAt: rev.editedAt,
-        editedByName: rev.editedByName,
-        changes: rev.changes.filter((c) => OVJERA_VISIBLE_FIELDS.includes(c.field)),
-      }))
-      // An edit that touched nothing about the fueling is not their business.
-      .filter((rev) => rev.changes.length > 0);
-    return { ...json, history };
-  });
+  res.json({ logs: logs.map(scopeToOvjera) });
+}
 
-  res.json({ logs: scoped });
+/**
+ * Every fueling ever assigned to the current user for verification, whatever the
+ * decision. Unlike `/ovjere/pending` this keeps the resolved ones, so the
+ * verifier has a full record of what passed through them.
+ */
+export async function listOvjere(req: Request, res: Response): Promise<void> {
+  const logs = await WorkLog.find({
+    'gorivo.ovjeraTankiranja': req.auth?.userId,
+    // An edit can clear "točeno gorivo" while leaving the verifier behind; there
+    // is no fueling left to show for those.
+    'gorivo.tankirano': true,
+  }).sort({ date: -1, createdAt: -1 });
+
+  res.json({ logs: logs.map(scopeToOvjera) });
+}
+
+/**
+ * The fuel verifier signs off on the fueling only, so the edit trail they get is
+ * cut down to the fuel fields. Done here rather than in the UI: filtering
+ * client-side would still ship the rest of the changes to their browser.
+ */
+function scopeToOvjera(log: IWorkLog): Record<string, unknown> {
+  const json = log.toJSON() as Record<string, unknown>;
+  const history = (log.history ?? [])
+    .map((rev) => ({
+      editedAt: rev.editedAt,
+      editedByName: rev.editedByName,
+      changes: rev.changes.filter((c) => OVJERA_VISIBLE_FIELDS.includes(c.field)),
+    }))
+    // An edit that touched nothing about the fueling is not their business.
+    .filter((rev) => rev.changes.length > 0);
+  return { ...json, history };
 }
 
 /** Approve or deny a fueling entry. Only the chosen verifier may resolve it. */
