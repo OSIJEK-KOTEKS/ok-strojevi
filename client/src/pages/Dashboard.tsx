@@ -119,9 +119,10 @@ export function Dashboard() {
           </section>
         )}
 
-        {/* Gorivo-flagged users verify fuelings; they neither file machine logs
-            nor have any of their own to review. */}
-        {user.role === 'user' && !user.gorivo && (
+        {/* Gorivo-flagged users verify fuelings and kontrola-flagged ones confirm
+            work logs; neither files machine logs, so neither has any of their own
+            to review. */}
+        {user.role === 'user' && !user.gorivo && !user.kontrola && (
           <section className="card p-5">
             <div className="flex flex-wrap gap-3">
               <button

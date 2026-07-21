@@ -554,7 +554,23 @@ export async function listPendingPotvrde(req: Request, res: Response): Promise<v
   res.json({ logs });
 }
 
-/** Approve or deny a work log. Only the chosen confirmer may resolve it. */
+/**
+ * Every work log ever assigned to the current user for confirmation, whatever
+ * the decision. Unlike `/potvrde/pending` this keeps the resolved ones, so the
+ * confirmer has a full record and can still change an earlier decision.
+ */
+export async function listPotvrde(req: Request, res: Response): Promise<void> {
+  const logs = await WorkLog.find({
+    'potvrda.potvrdioId': req.auth?.userId,
+  }).sort({ date: -1, createdAt: -1 });
+  res.json({ logs });
+}
+
+/**
+ * Approve or deny a work log. Only the chosen confirmer may resolve it, and
+ * only once: a decision is final. It reopens as 'pending' only when the author
+ * edits the log and re-submits it.
+ */
 export async function resolvePotvrda(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
   const { decision } = req.body ?? {};

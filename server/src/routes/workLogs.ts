@@ -9,6 +9,7 @@ import {
   listPendingOvjere,
   resolveOvjera,
   listPendingPotvrde,
+  listPotvrde,
   resolvePotvrda,
 } from '../controllers/workLogController';
 import { requireAuth, adminOnly, superadminOnly } from '../middleware/auth';
@@ -25,6 +26,8 @@ router.get('/ovjere/pending', requireAuth, asyncHandler(listPendingOvjere));
 router.patch('/:id/ovjera', requireAuth, asyncHandler(resolveOvjera));
 // …a chosen confirmer (kontrola flag) can list and resolve work-log confirmations…
 router.get('/potvrde/pending', requireAuth, asyncHandler(listPendingPotvrde));
+// …and see every log ever assigned to them, resolved ones included…
+router.get('/potvrde', requireAuth, asyncHandler(listPotvrde));
 router.patch('/:id/potvrda', requireAuth, asyncHandler(resolvePotvrda));
 // …only admins can review all submissions…
 router.get('/', ...adminOnly, asyncHandler(listWorkLogs));
