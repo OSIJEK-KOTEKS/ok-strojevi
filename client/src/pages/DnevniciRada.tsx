@@ -11,20 +11,8 @@ import {
 } from '../components/WorkLogDetailModal';
 import { OdobrioTocenje } from '../components/OdobrioTocenje';
 import { fmtSati } from '../utils/format';
+import { isFullyConfirmed } from '../utils/workLog';
 import { useAuth } from '../auth/AuthContext';
-
-/**
- * Signed off by both parties: the kontrola user confirmed the work log *and*
- * the gorivo user verified the fueling. A log with no fueling never collects a
- * second signature, so it does not qualify.
- */
-function isFullyConfirmed(l: WorkLog): boolean {
-  return (
-    l.potvrda?.status === 'approved' &&
-    (l.gorivo?.tankirano ?? false) &&
-    l.gorivo?.ovjeraStatus === 'approved'
-  );
-}
 
 export function DnevniciRada() {
   const { user } = useAuth();

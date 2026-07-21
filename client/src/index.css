@@ -58,6 +58,11 @@
   .table tbody tr:hover {
     @apply bg-slate-50;
   }
+  /* Totals rows: same padding as the body, or the figures sit out of line
+     with the column they sum. */
+  .table tfoot td {
+    @apply px-3 py-2;
+  }
 
   .badge {
     @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;

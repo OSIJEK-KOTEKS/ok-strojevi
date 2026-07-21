@@ -9,7 +9,9 @@ import {
   OVJERA_STATUS_LABEL,
   OVJERA_STATUS_BADGE,
 } from '../components/WorkLogDetailModal';
+import { OdobrioTocenje } from '../components/OdobrioTocenje';
 import { fmtSati } from '../utils/format';
+import { isFullyConfirmed } from '../utils/workLog';
 import {
   ReportCriterion,
   downloadReportCsv,
@@ -47,6 +49,7 @@ export function Izvjestaji() {
   const [users, setUsers] = useState<string[]>([]);
   const [machines, setMachines] = useState<string[]>([]);
   const [sites, setSites] = useState<string[]>([]);
+  const [onlyConfirmed, setOnlyConfirmed] = useState(false);
   // The report is only rendered once asked for, so a half-set filter never
   // looks like a finished result.
   const [report, setReport] = useState<WorkLog[] | null>(null);
@@ -74,21 +77,32 @@ export function Izvjestaji() {
 
   const rangeInvalid = from !== '' && to !== '' && from > to;
 
-  function matches(l: WorkLog): boolean {
-    return (
-      (from === '' || l.date >= from) &&
-      (to === '' || l.date <= to) &&
-      // An empty selection means "all", so an untouched filter never excludes.
-      (users.length === 0 || users.includes(l.createdByName)) &&
-      (machines.length === 0 || machines.includes(l.machineInv)) &&
-      (sites.length === 0 || sites.includes(l.siteCode))
-    );
-  }
+  /** Everything except the confirmation toggle — reused for its live count. */
+  const preselected = useMemo(
+    () =>
+      logs.filter(
+        (l) =>
+          (from === '' || l.date >= from) &&
+          (to === '' || l.date <= to) &&
+          // An empty selection means "all", so an untouched filter never excludes.
+          (users.length === 0 || users.includes(l.createdByName)) &&
+          (machines.length === 0 || machines.includes(l.machineInv)) &&
+          (sites.length === 0 || sites.includes(l.siteCode))
+      ),
+    [logs, from, to, users, machines, sites]
+  );
+
+  const confirmedCount = useMemo(
+    () => preselected.filter(isFullyConfirmed).length,
+    [preselected]
+  );
 
   function generate() {
     if (rangeInvalid) return;
     setReport(
-      logs.filter(matches).sort((a, b) => a.date.localeCompare(b.date))
+      [...(onlyConfirmed ? preselected.filter(isFullyConfirmed) : preselected)].sort(
+        (a, b) => a.date.localeCompare(b.date)
+      )
     );
   }
 
@@ -98,6 +112,7 @@ export function Izvjestaji() {
     setUsers([]);
     setMachines([]);
     setSites([]);
+    setOnlyConfirmed(false);
     setReport(null);
   }
 
@@ -119,9 +134,25 @@ export function Izvjestaji() {
       ['Korisnici', label(users, userOptions, 'Svi korisnici')],
       ['Strojevi', label(machines, machineOptions, 'Svi strojevi')],
       ['Gradilišta', label(sites, siteOptions, 'Sva gradilišta')],
+      [
+        'Obuhvat',
+        onlyConfirmed
+          ? 'Samo dnevnici s obje potvrde (rad i točenje)'
+          : 'Svi dnevnici bez obzira na potvrde',
+      ],
       ['Izrađeno', formatDateHr(new Date().toISOString().slice(0, 10))],
     ];
-  }, [from, to, users, machines, sites, userOptions, machineOptions, siteOptions]);
+  }, [
+    from,
+    to,
+    users,
+    machines,
+    sites,
+    onlyConfirmed,
+    userOptions,
+    machineOptions,
+    siteOptions,
+  ]);
 
   const totals = useMemo(() => (report ? sumReport(report) : null), [report]);
 
@@ -165,6 +196,17 @@ export function Izvjestaji() {
             />
           </div>
         </div>
+
+        <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={onlyConfirmed}
+            onChange={(e) => setOnlyConfirmed(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+          />
+          Samo dnevnici s obje potvrde (rad i točenje)
+          <span className="text-slate-400">({confirmedCount})</span>
+        </label>
 
         {rangeInvalid && (
           <p className="text-sm text-red-700">
@@ -224,12 +266,15 @@ export function Izvjestaji() {
                     <th>Stroj</th>
                     <th>Gradilište</th>
                     <th>Korisnik</th>
-                    <th className="w-24">Ukupno</th>
+                    <th className="w-24">Početno</th>
+                    <th className="w-24">Završno</th>
                     <th className="w-24">Stroj (h)</th>
                     <th className="w-24">Strojar (h)</th>
-                    <th className="w-28">Ostvareno</th>
+                    <th className="w-28">Ostvareno sati</th>
                     <th className="w-24">Gorivo</th>
+                    <th>Odobrio točenje</th>
                     <th className="w-32">Potvrda</th>
+                    <th>Odobrio</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -248,9 +293,8 @@ export function Izvjestaji() {
                           {l.siteCode} — {l.siteName}
                         </td>
                         <td className="text-slate-700">{l.createdByName}</td>
-                        <td className="text-slate-700">
-                          {l.params?.ukupno ?? '—'}
-                        </td>
+                        <td className="text-slate-700">{fmtSati(l.params?.pocetno)}</td>
+                        <td className="text-slate-700">{fmtSati(l.params?.zavrsno)}</td>
                         <td className="text-slate-700">{fmtSati(l.params?.stroj)}</td>
                         <td className="text-slate-700">{fmtSati(l.params?.strojar)}</td>
                         <td className="text-slate-700">
@@ -262,9 +306,17 @@ export function Izvjestaji() {
                             : '—'}
                         </td>
                         <td>
+                          <OdobrioTocenje log={l} />
+                        </td>
+                        <td>
                           <span className={OVJERA_STATUS_BADGE[status] ?? 'badge'}>
                             {OVJERA_STATUS_LABEL[status] ?? '—'}
                           </span>
+                        </td>
+                        {/* Only a confirmed log names anyone — while it is
+                            pending or denied, nobody has signed it off. */}
+                        <td className="text-slate-700">
+                          {status === 'approved' ? l.potvrda?.potvrdioName ?? '—' : '—'}
                         </td>
                       </tr>
                     );
@@ -273,13 +325,14 @@ export function Izvjestaji() {
                 {totals && (
                   <tfoot>
                     <tr className="bg-slate-50 font-semibold text-slate-900">
-                      <td colSpan={4}>Ukupno</td>
-                      <td>{round2(totals.ukupno)}</td>
+                      {/* Početno/Završno are counter readings — a sum of them
+                          would be meaningless, so they stay blank. */}
+                      <td colSpan={6}>Ukupno</td>
                       <td>{round2(totals.stroj)} h</td>
                       <td>{round2(totals.strojar)} h</td>
                       <td>{round2(totals.ostvareno)}</td>
                       <td>{round2(totals.litara)} l</td>
-                      <td />
+                      <td colSpan={3} />
                     </tr>
                   </tfoot>
                 )}
