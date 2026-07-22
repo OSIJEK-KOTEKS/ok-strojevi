@@ -9,7 +9,7 @@ import { env } from './config/env';
  * sometimes starts the new process before the previous one has released the
  * socket; without this a single collision crashes the process, which `--watch`
  * restarts, which collides again — an endless restart loop. Retrying a few
- * times rides over that hand-off window instead of crashing.
+ * times rides over that hand-off window instead of crashing
  */
 function listenWithRetry(app: ReturnType<typeof createApp>, attempt = 1): Server {
   const MAX_ATTEMPTS = 10;
