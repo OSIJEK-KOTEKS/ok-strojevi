@@ -157,7 +157,7 @@ export function DnevnikRadaStroja() {
 
   // The Početno|Završno pair the derive-effect below has already reacted to.
   // Seeded during prefill so loading a saved log does not overwrite the Stroj /
-  // Strojar values it was saved with.
+  // Strojar values it was saved with
   const syncedRange = useRef(`${EMPTY_PARAMS.pocetno}|${EMPTY_PARAMS.zavrsno}`);
 
   useEffect(() => {
