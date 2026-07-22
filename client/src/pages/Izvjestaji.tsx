@@ -14,6 +14,7 @@ import { fmtSati } from '../utils/format';
 import { isFullyConfirmed } from '../utils/workLog';
 import {
   ReportCriterion,
+  ReportGroup,
   downloadReportCsv,
   printReport,
   round2,
@@ -51,9 +52,11 @@ export function Izvjestaji() {
   const [sites, setSites] = useState<string[]>([]);
   // On by default: a report is normally wanted for signed-off work only.
   const [onlyConfirmed, setOnlyConfirmed] = useState(true);
+  // Split the result into one block per machine/site pair instead of one flat list.
+  const [byMachineSite, setByMachineSite] = useState(false);
   // The report is only rendered once asked for, so a half-set filter never
   // looks like a finished result.
-  const [report, setReport] = useState<WorkLog[] | null>(null);
+  const [report, setReport] = useState<ReportGroup[] | null>(null);
 
   // Current names, keyed by user id. A log stores the author's name as it was
   // when filed, so a renamed user would otherwise be listed under the old name
@@ -117,13 +120,32 @@ export function Izvjestaji() {
 
   function generate() {
     if (rangeInvalid) return;
-    setReport(
-      [...(onlyConfirmed ? preselected.filter(isFullyConfirmed) : preselected)]
-        .sort((a, b) => a.date.localeCompare(b.date))
-        // Report under the author's current name — on screen, on paper and in
-        // the CSV alike, all of which read `createdByName`.
-        .map((l) => ({ ...l, createdByName: names.get(l.createdBy) ?? l.createdByName }))
-    );
+
+    const rows = [...(onlyConfirmed ? preselected.filter(isFullyConfirmed) : preselected)]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      // Report under the author's current name — on screen, on paper and in
+      // the CSV alike, all of which read `createdByName`.
+      .map((l) => ({ ...l, createdByName: names.get(l.createdBy) ?? l.createdByName }));
+
+    if (!byMachineSite) {
+      setReport([{ title: '', logs: rows }]);
+      return;
+    }
+
+    // One block per machine/site pair, machines in the outer loop so a machine's
+    // sites stay together. Pairs with no logs are skipped rather than printed
+    // empty. Order follows the (alphabetical) option lists, not click order.
+    const pick = (opts: [string, string][], chosen: string[]) =>
+      opts.filter(([k]) => chosen.length === 0 || chosen.includes(k));
+
+    const groups: ReportGroup[] = [];
+    for (const [inv, machineLabel] of pick(machineOptions, machines)) {
+      for (const [code, siteLabel] of pick(siteOptions, sites)) {
+        const logs = rows.filter((l) => l.machineInv === inv && l.siteCode === code);
+        if (logs.length > 0) groups.push({ title: `${machineLabel} — ${siteLabel}`, logs });
+      }
+    }
+    setReport(groups);
   }
 
   function reset() {
@@ -133,6 +155,7 @@ export function Izvjestaji() {
     setMachines([]);
     setSites([]);
     setOnlyConfirmed(true);
+    setByMachineSite(false);
     setReport(null);
   }
 
@@ -160,6 +183,10 @@ export function Izvjestaji() {
           ? 'Samo dnevnici s obje potvrde (rad i točenje)'
           : 'Svi dnevnici bez obzira na potvrde',
       ],
+      [
+        'Prikaz',
+        byMachineSite ? 'Po stroju po gradilištu' : 'Jedinstvena tablica',
+      ],
       ['Izrađeno', formatDateHr(new Date().toISOString().slice(0, 10))],
     ];
   }, [
@@ -169,12 +196,16 @@ export function Izvjestaji() {
     machines,
     sites,
     onlyConfirmed,
+    byMachineSite,
     userOptions,
     machineOptions,
     siteOptions,
   ]);
 
-  const totals = useMemo(() => (report ? sumReport(report) : null), [report]);
+  const rowCount = useMemo(
+    () => (report ? report.reduce((a, g) => a + g.logs.length, 0) : 0),
+    [report]
+  );
 
   return (
     <PageShell title="Izvještaji" error={error}>
@@ -228,6 +259,19 @@ export function Izvjestaji() {
           <span className="text-slate-400">({confirmedCount})</span>
         </label>
 
+        <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={byMachineSite}
+            onChange={(e) => setByMachineSite(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+          />
+          Cjeloviti izvještaj po stroju po gradilištu
+          <span className="text-slate-400">
+            (zaseban dio i zbroj za svaki stroj na svakom gradilištu)
+          </span>
+        </label>
+
         {rangeInvalid && (
           <p className="text-sm text-red-700">
             „Datum od” je nakon „Datum do”.
@@ -252,20 +296,22 @@ export function Izvjestaji() {
         <section className="card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 p-4 border-b border-slate-200">
             <h2>
-              Rezultat: {report.length}{' '}
-              {report.length === 1 ? 'dnevnik' : 'dnevnika'}
+              Rezultat: {rowCount} {rowCount === 1 ? 'dnevnik' : 'dnevnika'}
+              {report.length > 1 && (
+                <span className="text-slate-500 font-normal"> u {report.length} dijela</span>
+              )}
             </h2>
             <div className="flex gap-2">
               <button
                 onClick={() => printReport(report, criteria)}
-                disabled={report.length === 0}
+                disabled={rowCount === 0}
                 className="btn-secondary btn-sm disabled:opacity-50"
               >
                 Ispiši / PDF
               </button>
               <button
                 onClick={() => downloadReportCsv(report, criteria)}
-                disabled={report.length === 0}
+                disabled={rowCount === 0}
                 className="btn-secondary btn-sm disabled:opacity-50"
               >
                 Preuzmi CSV
@@ -273,94 +319,127 @@ export function Izvjestaji() {
             </div>
           </div>
 
-          {report.length === 0 ? (
+          {rowCount === 0 ? (
             <p className="p-6 text-center text-slate-400">
               Nema dnevnika koji odgovaraju odabranim kriterijima.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th className="w-32">Datum</th>
-                    <th>Stroj</th>
-                    <th>Gradilište</th>
-                    <th>Korisnik</th>
-                    <th className="w-24">Početno</th>
-                    <th className="w-24">Završno</th>
-                    <th className="w-24">Stroj (h)</th>
-                    <th className="w-24">Strojar (h)</th>
-                    <th className="w-28">Ostvareno sati</th>
-                    <th className="w-24">Gorivo</th>
-                    <th>Odobrio točenje</th>
-                    <th className="w-32">Potvrda</th>
-                    <th>Odobrio</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.map((l) => {
-                    const status = l.potvrda?.status ?? '';
-                    return (
-                      <tr key={l._id}>
-                        <td className="text-slate-700">{formatDateHr(l.date)}</td>
-                        <td className="font-medium text-slate-900">
-                          {l.machineName}{' '}
-                          <span className="text-slate-400 font-normal">
-                            ({l.machineInv})
-                          </span>
-                        </td>
-                        <td className="text-slate-700">
-                          {l.siteCode} — {l.siteName}
-                        </td>
-                        <td className="text-slate-700">{l.createdByName}</td>
-                        <td className="text-slate-700">{fmtSati(l.params?.pocetno)}</td>
-                        <td className="text-slate-700">{fmtSati(l.params?.zavrsno)}</td>
-                        <td className="text-slate-700">{fmtSati(l.params?.stroj)}</td>
-                        <td className="text-slate-700">{fmtSati(l.params?.strojar)}</td>
-                        <td className="text-slate-700">
-                          {l.params?.ostvarenoSati ?? '—'}
-                        </td>
-                        <td className="text-slate-700">
-                          {l.gorivo?.tankirano && l.gorivo.litara !== undefined
-                            ? `${l.gorivo.litara} l`
-                            : '—'}
-                        </td>
-                        <td>
-                          <OdobrioTocenje log={l} />
-                        </td>
-                        <td>
-                          <span className={OVJERA_STATUS_BADGE[status] ?? 'badge'}>
-                            {OVJERA_STATUS_LABEL[status] ?? '—'}
-                          </span>
-                        </td>
-                        {/* Only a confirmed log names anyone — while it is
-                            pending or denied, nobody has signed it off. */}
-                        <td className="text-slate-700">
-                          {status === 'approved' ? l.potvrda?.potvrdioName ?? '—' : '—'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                {totals && (
-                  <tfoot>
-                    <tr className="bg-slate-50 font-semibold text-slate-900">
-                      {/* Početno/Završno are counter readings — a sum of them
-                          would be meaningless, so they stay blank. */}
-                      <td colSpan={6}>Ukupno</td>
-                      <td>{round2(totals.stroj)} h</td>
-                      <td>{round2(totals.strojar)} h</td>
-                      <td>{round2(totals.ostvareno)}</td>
-                      <td>{round2(totals.litara)} l</td>
-                      <td colSpan={3} />
-                    </tr>
-                  </tfoot>
+            report.map((g) => (
+              <div key={g.title || 'all'}>
+                {g.title && (
+                  <h3 className="px-4 pt-4 pb-2 font-semibold text-slate-900">
+                    {g.title}
+                  </h3>
                 )}
-              </table>
+                <div className="overflow-x-auto">
+                  <ReportTable logs={g.logs} label="Ukupno" />
+                </div>
+              </div>
+            ))
+          )}
+
+          {/* With one block its totals already are the grand total. */}
+          {report.length > 1 && (
+            <div className="border-t-2 border-slate-300">
+              <h3 className="px-4 pt-4 pb-2 font-semibold text-slate-900">Sveukupno</h3>
+              <div className="overflow-x-auto">
+                <ReportTable logs={report.flatMap((g) => g.logs)} label="Sveukupno" totalsOnly />
+              </div>
             </div>
           )}
         </section>
       )}
     </PageShell>
+  );
+}
+
+/** One block's rows and its totals; `totalsOnly` renders just the summary line. */
+function ReportTable({
+  logs,
+  label,
+  totalsOnly,
+}: {
+  logs: WorkLog[];
+  label: string;
+  totalsOnly?: boolean;
+}) {
+  const totals = sumReport(logs);
+  return (
+    <table className="table">
+      <thead>
+        <tr>
+          <th className="w-32">Datum</th>
+          <th>Stroj</th>
+          <th>Gradilište</th>
+          <th>Korisnik</th>
+          <th className="w-24">Početno</th>
+          <th className="w-24">Završno</th>
+          <th className="w-24">Stroj (h)</th>
+          <th className="w-24">Strojar (h)</th>
+          <th className="w-28">Ostvareno sati</th>
+          <th className="w-24">Gorivo</th>
+          <th>Odobrio točenje</th>
+          <th className="w-32">Potvrda</th>
+          <th>Odobrio</th>
+        </tr>
+      </thead>
+      {!totalsOnly && (
+        <tbody>
+          {logs.map((l) => {
+            const status = l.potvrda?.status ?? '';
+            return (
+              <tr key={l._id}>
+                <td className="text-slate-700">{formatDateHr(l.date)}</td>
+                <td className="font-medium text-slate-900">
+                  {l.machineName}{' '}
+                  <span className="text-slate-400 font-normal">({l.machineInv})</span>
+                </td>
+                <td className="text-slate-700">
+                  {l.siteCode} — {l.siteName}
+                </td>
+                <td className="text-slate-700">{l.createdByName}</td>
+                <td className="text-slate-700">{fmtSati(l.params?.pocetno)}</td>
+                <td className="text-slate-700">{fmtSati(l.params?.zavrsno)}</td>
+                <td className="text-slate-700">{fmtSati(l.params?.stroj)}</td>
+                <td className="text-slate-700">{fmtSati(l.params?.strojar)}</td>
+                <td className="text-slate-700">{l.params?.ostvarenoSati ?? '—'}</td>
+                <td className="text-slate-700">
+                  {l.gorivo?.tankirano && l.gorivo.litara !== undefined
+                    ? `${l.gorivo.litara} l`
+                    : '—'}
+                </td>
+                <td>
+                  <OdobrioTocenje log={l} />
+                </td>
+                <td>
+                  <span className={OVJERA_STATUS_BADGE[status] ?? 'badge'}>
+                    {OVJERA_STATUS_LABEL[status] ?? '—'}
+                  </span>
+                </td>
+                {/* Only a confirmed log names anyone — while it is pending or
+                    denied, nobody has signed it off. */}
+                <td className="text-slate-700">
+                  {status === 'approved' ? l.potvrda?.potvrdioName ?? '—' : '—'}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      )}
+      <tfoot>
+        <tr className="bg-slate-50 font-semibold text-slate-900">
+          {/* Početno/Završno are counter readings — a sum of them would be
+              meaningless, so they stay blank. */}
+          <td colSpan={6}>
+            {label} ({totals.count} {totals.count === 1 ? 'dnevnik' : 'dnevnika'})
+          </td>
+          <td>{round2(totals.stroj)} h</td>
+          <td>{round2(totals.strojar)} h</td>
+          <td>{round2(totals.ostvareno)}</td>
+          <td>{round2(totals.litara)} l</td>
+          <td colSpan={3} />
+        </tr>
+      </tfoot>
+    </table>
   );
 }
