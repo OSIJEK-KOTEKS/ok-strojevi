@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
-import { WorkLog } from '../api/types';
+import { ManagedUser, WorkLog } from '../api/types';
 import { PageShell } from '../components/PageShell';
 import { DatePicker, formatDateHr } from '../components/DatePicker';
 import {
@@ -25,14 +25,30 @@ export function DnevniciRada() {
   const [machineFilter, setMachineFilter] = useState('');
   const [siteFilter, setSiteFilter] = useState('');
   // "Both confirmations" = the work log confirmed *and* the fueling verified.
-  // A log with no fueling has no second signature, so it is excluded.
-  const [onlyConfirmed, setOnlyConfirmed] = useState(false);
+  // A log with no fueling has no second signature, so it is excluded. On by
+  // default; untick it to see everything, including pending and denied logs.
+  const [onlyConfirmed, setOnlyConfirmed] = useState(true);
   const [selected, setSelected] = useState<WorkLog | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<{ logs: WorkLog[] }>('/worklogs')
-      .then((res) => setLogs(res.logs))
+    // A log stores the author's name as it was when filed, so a renamed user
+    // would show under the old name. Resolve each log to the current name once,
+    // here, and the table, the search and the detail modal all follow.
+    Promise.all([
+      apiFetch<{ logs: WorkLog[] }>('/worklogs'),
+      apiFetch<{ users: ManagedUser[] }>('/users'),
+    ])
+      .then(([logRes, userRes]) => {
+        const names = new Map(userRes.users.map((u) => [u._id, u.name]));
+        setLogs(
+          logRes.logs.map((l) => ({
+            ...l,
+            // Falls back to the stored name for a since-deleted author.
+            createdByName: names.get(l.createdBy) ?? l.createdByName,
+          }))
+        );
+      })
       .catch((err) => setError(toErrorMessage(err, 'Greška pri učitavanju dnevnika')))
       .finally(() => setLoading(false));
   }, []);
@@ -88,19 +104,17 @@ export function DnevniciRada() {
     [logs]
   );
 
+  // The confirmation toggle is left out: it is on by default, so counting it
+  // would leave "Poništi filtere" permanently on screen.
   const anyFilterActive =
-    filter !== '' ||
-    dateFilter !== '' ||
-    machineFilter !== '' ||
-    siteFilter !== '' ||
-    onlyConfirmed;
+    filter !== '' || dateFilter !== '' || machineFilter !== '' || siteFilter !== '';
 
   function clearFilters() {
     setFilter('');
     setDateFilter('');
     setMachineFilter('');
     setSiteFilter('');
-    setOnlyConfirmed(false);
+    setOnlyConfirmed(true);
   }
 
   return (

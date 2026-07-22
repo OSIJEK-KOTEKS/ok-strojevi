@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
-import { WorkLog } from '../api/types';
+import { ManagedUser, WorkLog } from '../api/types';
 import { PageShell } from '../components/PageShell';
 import { DatePicker, formatDateHr } from '../components/DatePicker';
 import { MultiSelect } from '../components/MultiSelect';
@@ -49,21 +49,39 @@ export function Izvjestaji() {
   const [users, setUsers] = useState<string[]>([]);
   const [machines, setMachines] = useState<string[]>([]);
   const [sites, setSites] = useState<string[]>([]);
-  const [onlyConfirmed, setOnlyConfirmed] = useState(false);
+  // On by default: a report is normally wanted for signed-off work only.
+  const [onlyConfirmed, setOnlyConfirmed] = useState(true);
   // The report is only rendered once asked for, so a half-set filter never
   // looks like a finished result.
   const [report, setReport] = useState<WorkLog[] | null>(null);
 
+  // Current names, keyed by user id. A log stores the author's name as it was
+  // when filed, so a renamed user would otherwise be listed under the old name
+  // — and twice, if some of their logs predate the rename.
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+
   useEffect(() => {
-    apiFetch<{ logs: WorkLog[] }>('/worklogs')
-      .then((res) => setLogs(res.logs))
+    Promise.all([
+      apiFetch<{ logs: WorkLog[] }>('/worklogs'),
+      apiFetch<{ users: ManagedUser[] }>('/users'),
+    ])
+      .then(([logRes, userRes]) => {
+        setLogs(logRes.logs);
+        setNames(new Map(userRes.users.map((u) => [u._id, u.name])));
+      })
       .catch((err) => setError(toErrorMessage(err, 'Greška pri učitavanju dnevnika')))
       .finally(() => setLoading(false));
   }, []);
 
   const userOptions = useMemo(
-    () => optionsFrom(logs, (l) => l.createdByName, (l) => l.createdByName),
-    [logs]
+    () =>
+      optionsFrom(
+        logs,
+        (l) => l.createdBy,
+        // Falls back to the stored name for an author who has since been deleted.
+        (l) => names.get(l.createdBy) ?? l.createdByName
+      ),
+    [logs, names]
   );
   const machineOptions = useMemo(
     () =>
@@ -85,7 +103,7 @@ export function Izvjestaji() {
           (from === '' || l.date >= from) &&
           (to === '' || l.date <= to) &&
           // An empty selection means "all", so an untouched filter never excludes.
-          (users.length === 0 || users.includes(l.createdByName)) &&
+          (users.length === 0 || users.includes(l.createdBy)) &&
           (machines.length === 0 || machines.includes(l.machineInv)) &&
           (sites.length === 0 || sites.includes(l.siteCode))
       ),
@@ -100,9 +118,11 @@ export function Izvjestaji() {
   function generate() {
     if (rangeInvalid) return;
     setReport(
-      [...(onlyConfirmed ? preselected.filter(isFullyConfirmed) : preselected)].sort(
-        (a, b) => a.date.localeCompare(b.date)
-      )
+      [...(onlyConfirmed ? preselected.filter(isFullyConfirmed) : preselected)]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        // Report under the author's current name — on screen, on paper and in
+        // the CSV alike, all of which read `createdByName`.
+        .map((l) => ({ ...l, createdByName: names.get(l.createdBy) ?? l.createdByName }))
     );
   }
 
@@ -112,7 +132,7 @@ export function Izvjestaji() {
     setUsers([]);
     setMachines([]);
     setSites([]);
-    setOnlyConfirmed(false);
+    setOnlyConfirmed(true);
     setReport(null);
   }
 
@@ -131,7 +151,7 @@ export function Izvjestaji() {
           ? 'Sva razdoblja'
           : `${from ? formatDateHr(from) : '…'} – ${to ? formatDateHr(to) : '…'}`,
       ],
-      ['Korisnici', label(users, userOptions, 'Svi korisnici')],
+      ['Strojari', label(users, userOptions, 'Svi strojari')],
       ['Strojevi', label(machines, machineOptions, 'Svi strojevi')],
       ['Gradilišta', label(sites, siteOptions, 'Sva gradilišta')],
       [
@@ -169,12 +189,12 @@ export function Izvjestaji() {
             <DatePicker value={to} onChange={setTo} allowClear />
           </div>
           <div>
-            <label className="label">Korisnici</label>
+            <label className="label">Strojari</label>
             <MultiSelect
               options={userOptions}
               value={users}
               onChange={setUsers}
-              allLabel="Svi korisnici"
+              allLabel="Svi strojari"
             />
           </div>
           <div>

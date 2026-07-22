@@ -106,6 +106,8 @@ export interface WorkLog {
   machineInv: string;
   siteCode: string;
   siteName: string;
+  /** Author's id. Prefer it over `createdByName` when the *current* name matters. */
+  createdBy: string;
   createdByName: string;
   opisUcinak?: string;
   opisRezija?: string;
