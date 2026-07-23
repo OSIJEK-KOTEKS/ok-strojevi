@@ -9,9 +9,18 @@ export interface ManagedUser {
   gorivo: boolean;
   /** Eligible to appear in the "Rad potvrđuje" selector and confirm work logs. */
   kontrola: boolean;
+  /** Most recent successful sign-in; absent until the user has signed in once. */
+  lastLoginAt?: string;
   createdAt: string;
   /** Write-only: sent when creating a user or changing a password; never returned. */
   password?: string;
+}
+
+/** One recorded sign-in (GET /users/:id/logins). */
+export interface LoginEvent {
+  _id: string;
+  at: string;
+  userAgent?: string;
 }
 
 export interface Machine {

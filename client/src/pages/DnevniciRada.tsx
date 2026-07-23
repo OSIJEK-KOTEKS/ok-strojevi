@@ -11,7 +11,7 @@ import {
 } from '../components/WorkLogDetailModal';
 import { OdobrioTocenje } from '../components/OdobrioTocenje';
 import { fmtSati } from '../utils/format';
-import { isFullyConfirmed } from '../utils/workLog';
+import { isFullyConfirmed, isPending } from '../utils/workLog';
 import { useAuth } from '../auth/AuthContext';
 
 export function DnevniciRada() {
@@ -28,6 +28,8 @@ export function DnevniciRada() {
   // A log with no fueling has no second signature, so it is excluded. On by
   // default; untick it to see everything, including pending and denied logs.
   const [onlyConfirmed, setOnlyConfirmed] = useState(true);
+  // The opposite view: logs still waiting on a signature. Off by default.
+  const [onlyPending, setOnlyPending] = useState(false);
   const [selected, setSelected] = useState<WorkLog | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -94,20 +96,27 @@ export function DnevniciRada() {
         (machineFilter === '' || l.machineInv === machineFilter) &&
         (siteFilter === '' || l.siteCode === siteFilter) &&
         (!onlyConfirmed || isFullyConfirmed(l)) &&
+        (!onlyPending || isPending(l)) &&
         [l.date, l.machineName, l.machineInv, l.siteCode, l.siteName, l.createdByName]
           .some((s) => s.toLowerCase().includes(q))
     );
-  }, [logs, filter, dateFilter, machineFilter, siteFilter, onlyConfirmed]);
+  }, [logs, filter, dateFilter, machineFilter, siteFilter, onlyConfirmed, onlyPending]);
 
   const fullyConfirmedCount = useMemo(
     () => logs.filter(isFullyConfirmed).length,
     [logs]
   );
 
+  const pendingCount = useMemo(() => logs.filter(isPending).length, [logs]);
+
   // The confirmation toggle is left out: it is on by default, so counting it
   // would leave "Poništi filtere" permanently on screen.
   const anyFilterActive =
-    filter !== '' || dateFilter !== '' || machineFilter !== '' || siteFilter !== '';
+    filter !== '' ||
+    dateFilter !== '' ||
+    machineFilter !== '' ||
+    siteFilter !== '' ||
+    onlyPending;
 
   function clearFilters() {
     setFilter('');
@@ -115,6 +124,7 @@ export function DnevniciRada() {
     setMachineFilter('');
     setSiteFilter('');
     setOnlyConfirmed(true);
+    setOnlyPending(false);
   }
 
   return (
@@ -169,15 +179,34 @@ export function DnevniciRada() {
               </button>
             )}
           </div>
+          {/* The two are mutually exclusive — a fully confirmed log is by
+              definition no longer waiting — so ticking one clears the other
+              rather than silently emptying the table. */}
           <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={onlyConfirmed}
-              onChange={(e) => setOnlyConfirmed(e.target.checked)}
+              onChange={(e) => {
+                setOnlyConfirmed(e.target.checked);
+                if (e.target.checked) setOnlyPending(false);
+              }}
               className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
             />
             Samo dnevnici s obje potvrde (rad i točenje)
             <span className="text-slate-400">({fullyConfirmedCount})</span>
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={onlyPending}
+              onChange={(e) => {
+                setOnlyPending(e.target.checked);
+                if (e.target.checked) setOnlyConfirmed(false);
+              }}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            Samo dnevnici koji čekaju potvrdu
+            <span className="text-slate-400">({pendingCount})</span>
           </label>
       </section>
 

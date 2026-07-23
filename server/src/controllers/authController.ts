@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { User, ROLES, Role } from '../models/User';
+import { LoginEvent } from '../models/LoginEvent';
 import { signToken } from '../utils/token';
 
 export async function register(req: Request, res: Response): Promise<void> {
@@ -56,6 +57,21 @@ export async function login(req: Request, res: Response): Promise<void> {
   if (!user || !(await user.comparePassword(password))) {
     res.status(401).json({ error: 'Neispravna e-pošta ili lozinka' });
     return;
+  }
+
+  // Record the sign-in for the admin's user list and per-user history. Failing
+  // to write it must not cost the user their session, so errors are swallowed.
+  const at = new Date();
+  try {
+    await LoginEvent.create({
+      user: user._id,
+      at,
+      userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
+    });
+    user.lastLoginAt = at;
+    await user.save();
+  } catch {
+    // Sign-in still succeeds; only the audit trail misses this entry.
   }
 
   const token = signToken({ sub: user.id, role: user.role });

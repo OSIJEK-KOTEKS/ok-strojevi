@@ -31,6 +31,17 @@ export function rejectionReason(l: WorkLog): string {
 }
 
 /**
+ * Still waiting on somebody: the work-log confirmation is pending, or the
+ * fueling verification is. Either one leaves the log unfinished.
+ */
+export function isPending(l: WorkLog): boolean {
+  return (
+    l.potvrda?.status === 'pending' ||
+    ((l.gorivo?.tankirano ?? false) && l.gorivo?.ovjeraStatus === 'pending')
+  );
+}
+
+/**
  * Signed off by both parties: the kontrola user confirmed the work log *and*
  * the gorivo user verified the fueling. A log with no fueling never collects a
  * second signature, so it does not qualify.

@@ -1,10 +1,41 @@
 import { Request, Response } from 'express';
 import { User, ROLES, Role } from '../models/User';
+import { LoginEvent } from '../models/LoginEvent';
 
 /** List every user, newest first. Superadmin-only. */
 export async function listUsers(_req: Request, res: Response): Promise<void> {
   const users = await User.find().sort({ createdAt: -1 });
   res.json({ users });
+}
+
+/** How many sign-ins the history endpoint returns at most. */
+const LOGIN_HISTORY_LIMIT = 200;
+
+/**
+ * One user's sign-in history, newest first. Admin-only, like the user list.
+ * Capped so a long-lived account cannot return an unbounded response.
+ */
+export async function getUserLoginHistory(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+
+  const user = await User.findById(id).select('name email lastLoginAt');
+  if (!user) {
+    res.status(404).json({ error: 'Korisnik nije pronađen' });
+    return;
+  }
+
+  const events = await LoginEvent.find({ user: id })
+    .sort({ at: -1 })
+    .limit(LOGIN_HISTORY_LIMIT)
+    .select('at userAgent');
+
+  res.json({
+    user: { _id: user.id, name: user.name, email: user.email },
+    events,
+    // Lets the client say "prikazano je zadnjih 200" instead of implying the
+    // account has only ever signed in that many times.
+    truncated: events.length === LOGIN_HISTORY_LIMIT,
+  });
 }
 
 /**

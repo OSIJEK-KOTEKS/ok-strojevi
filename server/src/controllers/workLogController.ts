@@ -479,6 +479,48 @@ export async function deleteWorkLog(req: Request, res: Response): Promise<void> 
 }
 
 /**
+ * The latest counter reading recorded for a machine before a given date, so the
+ * form can warn when a new "Početno" is below the last "Završno".
+ *
+ * Deliberately not scoped to the caller: the hour counter belongs to the
+ * machine, and the previous shift was very likely filed by someone else. Only
+ * the three fields needed for the warning are returned, so this does not leak
+ * anyone's work log.
+ */
+export async function getLastReading(req: Request, res: Response): Promise<void> {
+  const { machine, before, exclude } = req.query;
+
+  if (typeof machine !== 'string' || !Types.ObjectId.isValid(machine)) {
+    res.status(400).json({ error: 'Nedostaje ispravan stroj' });
+    return;
+  }
+
+  const query: Record<string, unknown> = {
+    machine,
+    'params.zavrsno': { $ne: null },
+  };
+  // An edit compares against logs that precede it, not against itself.
+  if (typeof before === 'string' && before) query.date = { $lte: before };
+  if (typeof exclude === 'string' && Types.ObjectId.isValid(exclude)) {
+    query._id = { $ne: exclude };
+  }
+
+  const log = await WorkLog.findOne(query)
+    .sort({ date: -1, createdAt: -1 })
+    .select('date params.zavrsno createdByName');
+
+  res.json({
+    reading: log
+      ? {
+          date: log.date,
+          zavrsno: log.params?.zavrsno ?? null,
+          createdByName: log.createdByName,
+        }
+      : null,
+  });
+}
+
+/**
  * Fueling logs awaiting the current user's approval — i.e. where they were
  * chosen as "Ovjera tankiranja" and the decision is still pending.
  */

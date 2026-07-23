@@ -6,6 +6,7 @@ import {
   getWorkLog,
   updateWorkLog,
   deleteWorkLog,
+  getLastReading,
   listPendingOvjere,
   listOvjere,
   resolveOvjera,
@@ -22,6 +23,8 @@ const router = Router();
 router.post('/', requireAuth, asyncHandler(createWorkLog));
 // …and review their own submissions (server-scoped to createdBy)…
 router.get('/mine', requireAuth, asyncHandler(listMyWorkLogs));
+// …and check a machine's last counter reading while filling the form…
+router.get('/last-reading', requireAuth, asyncHandler(getLastReading));
 // …a chosen verifier can list and resolve fueling approvals assigned to them…
 router.get('/ovjere/pending', requireAuth, asyncHandler(listPendingOvjere));
 router.get('/ovjere', requireAuth, asyncHandler(listOvjere));

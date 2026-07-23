@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
 import { Machine, ConstructionSite, UserOption, WorkLog } from '../api/types';
 import { Combobox } from '../components/Combobox';
-import { DatePicker } from '../components/DatePicker';
+import { DatePicker, formatDateHr } from '../components/DatePicker';
 import { PageShell } from '../components/PageShell';
+import { byRecency, pushRecent, readRecent } from '../utils/recent';
+
+/** A machine's most recent counter reading (GET /worklogs/last-reading). */
+interface LastReading {
+  date: string;
+  zavrsno: number | null;
+  createdByName: string;
+}
 
 /** Render a stored number back into the form's string-based state. */
 function toField(n?: number): string {
@@ -159,6 +167,44 @@ export function DnevnikRadaStroja() {
   // Seeded during prefill so loading a saved log does not overwrite the Stroj /
   // Strojar values it was saved with.
   const syncedRange = useRef(`${EMPTY_PARAMS.pocetno}|${EMPTY_PARAMS.zavrsno}`);
+
+  // The machine's last counter reading before this log's date, for the
+  // "Početno is below the previous Završno" warning. Refetched whenever the
+  // machine or the date changes; a failure just means no warning.
+  const [lastReading, setLastReading] = useState<LastReading | null>(null);
+  useEffect(() => {
+    if (!machine) {
+      setLastReading(null);
+      return;
+    }
+    let stale = false;
+    const q = new URLSearchParams({ machine: machine._id, before: date });
+    if (id) q.set('exclude', id);
+    apiFetch<{ reading: LastReading | null }>(`/worklogs/last-reading?${q}`)
+      .then((res) => {
+        if (!stale) setLastReading(res.reading);
+      })
+      .catch(() => {
+        if (!stale) setLastReading(null);
+      });
+    // A slower earlier response must not overwrite a newer one.
+    return () => {
+      stale = true;
+    };
+  }, [machine, date, id]);
+
+  // Read once on mount: re-reading as the user types would reshuffle the open
+  // dropdown under them.
+  const [recentMachines] = useState(() => readRecent('machines'));
+  const [recentSites] = useState(() => readRecent('sites'));
+  const machineChoices = useMemo(
+    () => byRecency(machines, recentMachines, (m) => m._id),
+    [machines, recentMachines]
+  );
+  const siteChoices = useMemo(
+    () => byRecency(sites, recentSites, (s) => s._id),
+    [sites, recentSites]
+  );
 
   useEffect(() => {
     const lists = Promise.all([
@@ -322,6 +368,10 @@ export function DnevnikRadaStroja() {
       }
 
       await apiFetch('/worklogs', { method: 'POST', body: payload });
+      // Float this machine/site to the top of the pickers next time. Only on a
+      // new log: editing an old one says nothing about what is current.
+      if (machine) pushRecent('machines', machine._id);
+      if (site) pushRecent('sites', site._id);
       // Leave the form rather than resetting it in place: the confirmation is
       // easier to trust next to the submitted log than on an emptied form.
       navigate('/moji-dnevnici', {
@@ -340,6 +390,15 @@ export function DnevnikRadaStroja() {
     Number.isFinite(pocetnoNum) &&
     Number.isFinite(zavrsnoNum) &&
     zavrsnoNum < pocetnoNum;
+
+  // The counter cannot run backwards, so a Početno below the machine's last
+  // recorded Završno means a typo somewhere — here or in the earlier log. Only
+  // a warning: the previous entry may itself be the wrong one, and the machine
+  // could legitimately have had its counter replaced.
+  const pocetnoTooLow =
+    lastReading?.zavrsno != null &&
+    Number.isFinite(pocetnoNum) &&
+    pocetnoNum < lastReading.zavrsno;
 
   return (
     <PageShell
@@ -377,7 +436,7 @@ export function DnevnikRadaStroja() {
                   Stroj<span className="text-red-500"> *</span>
                 </label>
                 <Combobox<Machine>
-                  items={machines}
+                  items={machineChoices}
                   value={machine}
                   onChange={setMachine}
                   getKey={(m) => m._id}
@@ -395,7 +454,7 @@ export function DnevnikRadaStroja() {
                   Gradilište<span className="text-red-500"> *</span>
                 </label>
                 <Combobox<ConstructionSite>
-                  items={sites}
+                  items={siteChoices}
                   value={site}
                   onChange={setSite}
                   getKey={(s) => s._id}
@@ -455,6 +514,20 @@ export function DnevnikRadaStroja() {
                 <NumField label="Stroj" value={params.stroj} onChange={(v) => setParam('stroj', v)} suffix="h" required />
                 <NumField label="Strojar" value={params.strojar} onChange={(v) => setParam('strojar', v)} suffix="h" required />
               </div>
+
+              {pocetnoTooLow && lastReading && (
+                <div className="text-sm text-amber-800 bg-amber-50 border-2 border-amber-300 rounded px-3 py-2 space-y-1">
+                  <p className="font-semibold">
+                    Upozorenje: Početno ({params.pocetno}) je manje od zadnjeg
+                    zabilježenog stanja ovog stroja.
+                  </p>
+                  <p>
+                    Dnevnik od {formatDateHr(lastReading.date)} ({lastReading.createdByName})
+                    završio je na {lastReading.zavrsno} h. Provjerite je li stanje
+                    brojila ispravno uneseno.
+                  </p>
+                </div>
+              )}
 
               {zavrsnoTooLow && (
                 <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">

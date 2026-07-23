@@ -9,6 +9,24 @@ import {
   OVJERA_STATUS_LABEL,
   OVJERA_STATUS_BADGE,
 } from '../components/WorkLogDetailModal';
+import { MultiSelect } from '../components/MultiSelect';
+import {
+  ReportCriterion,
+  ReportGroup,
+  downloadReportCsv,
+  printReport,
+} from '../utils/printReport';
+
+/** Options as [value, label], sorted for display, deduped by the given key. */
+function optionsFrom(
+  logs: WorkLog[],
+  key: (l: WorkLog) => string,
+  label: (l: WorkLog) => string
+): [string, string][] {
+  const map = new Map<string, string>();
+  logs.forEach((l) => map.set(key(l), label(l)));
+  return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'hr'));
+}
 
 const STATUS_TABS: { key: 'all' | OvjeraStatus; label: string }[] = [
   { key: 'pending', label: 'Na čekanju' },
@@ -31,7 +49,11 @@ export function PotvrdeRada() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusTab, setStatusTab] = useState<'all' | OvjeraStatus>('pending');
   const [filter, setFilter] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [strojari, setStrojari] = useState<string[]>([]);
+  const [machines, setMachines] = useState<string[]>([]);
+  const [sites, setSites] = useState<string[]>([]);
   const [selected, setSelected] = useState<WorkLog | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -51,19 +73,94 @@ export function PotvrdeRada() {
     return c;
   }, [logs]);
 
+  // Options come from the logs themselves — this user only ever sees the ones
+  // assigned to them, so the lists cannot name anyone outside that scope.
+  const strojarOptions = useMemo(
+    () => optionsFrom(logs, (l) => l.createdByName, (l) => l.createdByName),
+    [logs]
+  );
+  const machineOptions = useMemo(
+    () =>
+      optionsFrom(logs, (l) => l.machineInv, (l) => `${l.machineName} (${l.machineInv})`),
+    [logs]
+  );
+  const siteOptions = useMemo(
+    () => optionsFrom(logs, (l) => l.siteCode, (l) => `${l.siteCode} — ${l.siteName}`),
+    [logs]
+  );
+
+  const rangeInvalid = from !== '' && to !== '' && from > to;
+
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return logs.filter(
       (l) =>
         (statusTab === 'all' || l.potvrda?.status === statusTab) &&
-        (dateFilter === '' || l.date === dateFilter) &&
+        (from === '' || l.date >= from) &&
+        (to === '' || l.date <= to) &&
+        // An empty selection means "all", so an untouched filter never excludes.
+        (strojari.length === 0 || strojari.includes(l.createdByName)) &&
+        (machines.length === 0 || machines.includes(l.machineInv)) &&
+        (sites.length === 0 || sites.includes(l.siteCode)) &&
         [l.machineName, l.machineInv, l.siteCode, l.siteName, l.createdByName, l.date].some(
           (s) => s.toLowerCase().includes(q)
         )
     );
-  }, [logs, statusTab, filter, dateFilter]);
+  }, [logs, statusTab, filter, from, to, strojari, machines, sites]);
 
-  const anyFilterActive = filter !== '' || dateFilter !== '';
+  const anyFilterActive =
+    filter !== '' ||
+    from !== '' ||
+    to !== '' ||
+    strojari.length > 0 ||
+    machines.length > 0 ||
+    sites.length > 0;
+
+  function clearFilters() {
+    setFilter('');
+    setFrom('');
+    setTo('');
+    setStrojari([]);
+    setMachines([]);
+    setSites([]);
+  }
+
+  /** What the export was run for — printed and exported alongside the numbers. */
+  const criteria: ReportCriterion[] = useMemo(() => {
+    const label = (picked: string[], options: [string, string][], all: string) =>
+      picked.length === 0
+        ? all
+        : picked.map((k) => options.find(([key]) => key === k)?.[1] ?? k).join(', ');
+    return [
+      [
+        'Razdoblje',
+        from === '' && to === ''
+          ? 'Sva razdoblja'
+          : `${from ? formatDateHr(from) : '…'} – ${to ? formatDateHr(to) : '…'}`,
+      ],
+      ['Status potvrde', STATUS_TABS.find((t) => t.key === statusTab)?.label ?? ''],
+      ['Strojari', label(strojari, strojarOptions, 'Svi strojari')],
+      ['Strojevi', label(machines, machineOptions, 'Svi strojevi')],
+      ['Gradilišta', label(sites, siteOptions, 'Sva gradilišta')],
+      ['Izrađeno', formatDateHr(new Date().toISOString().slice(0, 10))],
+    ];
+  }, [
+    from,
+    to,
+    statusTab,
+    strojari,
+    machines,
+    sites,
+    strojarOptions,
+    machineOptions,
+    siteOptions,
+  ]);
+
+  /** The current view, as the single group the export helpers expect. */
+  const exportGroups: ReportGroup[] = useMemo(
+    () => [{ title: '', logs: filtered }],
+    [filtered]
+  );
 
   async function resolve(l: WorkLog, decision: 'approved' | 'denied') {
     const verb = decision === 'approved' ? 'potvrditi' : 'odbiti';
@@ -100,33 +197,80 @@ export function PotvrdeRada() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label className="label">Datum</label>
-            <DatePicker value={dateFilter} onChange={setDateFilter} allowClear />
+            <label className="label">Datum od</label>
+            <DatePicker value={from} onChange={setFrom} allowClear />
           </div>
           <div>
+            <label className="label">Datum do</label>
+            <DatePicker value={to} onChange={setTo} allowClear />
+          </div>
+          <div>
+            <label className="label">Strojari</label>
+            <MultiSelect
+              options={strojarOptions}
+              value={strojari}
+              onChange={setStrojari}
+              allLabel="Svi strojari"
+            />
+          </div>
+          <div>
+            <label className="label">Strojevi</label>
+            <MultiSelect
+              options={machineOptions}
+              value={machines}
+              onChange={setMachines}
+              allLabel="Svi strojevi"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label">Gradilišta</label>
+            <MultiSelect
+              options={siteOptions}
+              value={sites}
+              onChange={setSites}
+              allLabel="Sva gradilišta"
+            />
+          </div>
+          <div className="sm:col-span-2">
             <label className="label">Pretraga</label>
-            <div className="flex items-center gap-3">
-              <input
-                placeholder="Stroj, gradilište, korisnik…"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                className="field flex-1"
-              />
-              {anyFilterActive && (
-                <button
-                  onClick={() => {
-                    setFilter('');
-                    setDateFilter('');
-                  }}
-                  className="btn-secondary btn-sm shrink-0"
-                >
-                  Poništi
-                </button>
-              )}
-            </div>
+            <input
+              placeholder="Stroj, gradilište, strojar…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="field"
+            />
           </div>
+        </div>
+
+        {rangeInvalid && (
+          <p className="text-sm text-red-700">„Datum od” je nakon „Datum do”.</p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => printReport(exportGroups, criteria, 'Izvještaj o potvrdama rada')}
+            disabled={filtered.length === 0}
+            className="btn-secondary btn-sm disabled:opacity-50"
+          >
+            Ispiši / PDF
+          </button>
+          <button
+            onClick={() => downloadReportCsv(exportGroups, criteria, 'potvrde-rada.csv')}
+            disabled={filtered.length === 0}
+            className="btn-secondary btn-sm disabled:opacity-50"
+          >
+            Preuzmi CSV
+          </button>
+          {anyFilterActive && (
+            <button onClick={clearFilters} className="btn-secondary btn-sm">
+              Poništi filtere
+            </button>
+          )}
+          <span className="text-sm text-slate-500">
+            Prikazano: {filtered.length} od {logs.length}
+          </span>
         </div>
       </section>
 

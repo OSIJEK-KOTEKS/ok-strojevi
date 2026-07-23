@@ -15,6 +15,10 @@ export interface IUser extends Document {
   // When true, this user is eligible to appear in the "Rad potvrđuje" (work
   // confirmation) selector and to approve/deny work logs assigned to them.
   kontrola: boolean;
+  // Timestamp of the most recent successful sign-in. Denormalized from the
+  // LoginEvent collection so the user list needs no per-row lookup; absent
+  // until the user signs in for the first time.
+  lastLoginAt?: Date;
   createdAt: Date;
   updatedAt: Date;
   setPassword(plain: string): Promise<void>;
@@ -40,6 +44,7 @@ const userSchema = new Schema<IUser>(
     },
     gorivo: { type: Boolean, default: false },
     kontrola: { type: Boolean, default: false },
+    lastLoginAt: { type: Date },
   },
   { timestamps: true }
 );

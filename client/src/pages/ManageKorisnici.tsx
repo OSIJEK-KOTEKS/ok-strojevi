@@ -5,6 +5,11 @@ import { useCrudResource } from '../hooks/useCrudResource';
 import { useAuth } from '../auth/AuthContext';
 import { apiFetch } from '../api/client';
 import { toErrorMessage } from '../api/errors';
+import {
+  LoginHistoryModal,
+  formatStampHr,
+  relativeHr,
+} from '../components/LoginHistoryModal';
 
 const ROLE_OPTIONS: { value: Role; label: string }[] = [
   { value: 'user', label: 'Korisnik' },
@@ -67,6 +72,7 @@ export function ManageKorisnici() {
 
   const [newDraft, setNewDraft] = useState(EMPTY_NEW);
   const [adding, setAdding] = useState(false);
+  const [historyFor, setHistoryFor] = useState<ManagedUser | null>(null);
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState(EMPTY_EDIT);
@@ -242,6 +248,7 @@ export function ManageKorisnici() {
                   <th>Uloga</th>
                   <th className="w-20">Gorivo</th>
                   <th className="w-20">Kontrola</th>
+                  <th className="w-48">Zadnja prijava</th>
                   {isSuperadmin && <th className="w-48">Akcije</th>}
                 </tr>
               </thead>
@@ -323,6 +330,11 @@ export function ManageKorisnici() {
                             }
                           />
                         </td>
+                        {/* Keeps the edit row aligned with the "Zadnja prijava"
+                            column; sign-ins are not editable. */}
+                        <td className="text-slate-400">
+                          {formatStampHr(u.lastLoginAt)}
+                        </td>
                         <td>
                           <div className="flex gap-2">
                             <button
@@ -361,6 +373,27 @@ export function ManageKorisnici() {
                           busy={flagBusyKey === `${u._id}:kontrola`}
                           onToggle={(v) => toggleFlag(u, 'kontrola', v)}
                         />
+                        <td>
+                          {/* The whole cell opens the history — the timestamp
+                              is the thing an admin wants to drill into. */}
+                          <button
+                            onClick={() => setHistoryFor(u)}
+                            className="text-left hover:underline"
+                          >
+                            {u.lastLoginAt ? (
+                              <>
+                                <span className="text-slate-900">
+                                  {formatStampHr(u.lastLoginAt)}
+                                </span>
+                                <span className="block text-xs text-slate-500">
+                                  {relativeHr(u.lastLoginAt)} · povijest
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">Nikad · povijest</span>
+                            )}
+                          </button>
+                        </td>
                         {isSuperadmin && (
                           <td>
                             <div className="flex gap-2">
@@ -392,7 +425,7 @@ export function ManageKorisnici() {
                 {filtered.length === 0 && (
                   <tr>
                     <td
-                      colSpan={isSuperadmin ? 6 : 5}
+                      colSpan={isSuperadmin ? 7 : 6}
                       className="text-center text-slate-400 py-6"
                     >
                       Nema rezultata
@@ -404,6 +437,10 @@ export function ManageKorisnici() {
           </div>
         )}
       </section>
+
+      {historyFor && (
+        <LoginHistoryModal user={historyFor} onClose={() => setHistoryFor(null)} />
+      )}
     </PageShell>
   );
 }
