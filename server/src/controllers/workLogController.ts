@@ -480,7 +480,8 @@ export async function deleteWorkLog(req: Request, res: Response): Promise<void> 
 
 /**
  * The latest counter reading recorded for a machine before a given date, so the
- * form can warn when a new "Početno" is below the last "Završno".
+ * form can warn when a new "Početno" is below the last "Završno". Rejected logs
+ * are ignored; pending and confirmed ones both count.
  *
  * Deliberately not scoped to the caller: the hour counter belongs to the
  * machine, and the previous shift was very likely filed by someone else. Only
@@ -498,6 +499,10 @@ export async function getLastReading(req: Request, res: Response): Promise<void>
   const query: Record<string, unknown> = {
     machine,
     'params.zavrsno': { $ne: null },
+    // A rejected log is disowned data — its counter reading proves nothing, so
+    // comparing against it would raise false alarms. Pending ones still count:
+    // they are the most recent claim about where the counter stands.
+    'potvrda.status': { $ne: 'denied' },
   };
   // An edit compares against logs that precede it, not against itself.
   if (typeof before === 'string' && before) query.date = { $lte: before };
