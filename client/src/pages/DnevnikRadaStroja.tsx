@@ -239,9 +239,12 @@ export function DnevnikRadaStroja() {
   // Ukupno is derived: Završno − Početno when both are valid numbers,
   // otherwise blank. Never negative (clamped to 0). The field is read-only.
   //
-  // Stroj and Strojar default to that same value. They stay editable, so a
-  // manual override survives — until Početno/Završno actually change and
-  // re-sync them. Prefill seeds `syncedRange`, so loading a log is not a change.
+  // Stroj defaults to that same value. It stays editable, so a manual override
+  // survives — until Početno/Završno actually change and re-sync it. Prefill
+  // seeds `syncedRange`, so loading a log is not a change.
+  //
+  // Strojar is deliberately left alone: the operator's hours are not the
+  // machine's, so they are always entered by hand.
   useEffect(() => {
     const range = `${params.pocetno}|${params.zavrsno}`;
     if (syncedRange.current === range) return;
@@ -254,9 +257,9 @@ export function DnevnikRadaStroja() {
         ? String(Number(Math.max(0, z - p).toFixed(3)))
         : '';
     setParams((prev) =>
-      prev.ukupno === ukupno && prev.stroj === ukupno && prev.strojar === ukupno
+      prev.ukupno === ukupno && prev.stroj === ukupno
         ? prev
-        : { ...prev, ukupno, stroj: ukupno, strojar: ukupno }
+        : { ...prev, ukupno, stroj: ukupno }
     );
   }, [params.pocetno, params.zavrsno]);
 
