@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { apiFetch } from '../api/client';
 import { WorkLog } from '../api/types';
+import { OdbijeniDnevnici } from '../components/OdbijeniDnevnici';
+import { isRejected } from '../utils/workLog';
 
 const ROLE_LABELS: Record<string, string> = {
   superadmin: 'Superadministrator',
@@ -38,6 +40,16 @@ export function Dashboard() {
       .catch(() => setPendingPotvrde(0));
   }, [user?.kontrola]);
 
+  // Authors are warned on landing if any of their logs was turned down — the
+  // rejection is otherwise only visible after opening "Moji dnevnici".
+  const [rejected, setRejected] = useState<WorkLog[]>([]);
+  useEffect(() => {
+    if (!user || user.gorivo) return;
+    apiFetch<{ logs: WorkLog[] }>('/worklogs/mine')
+      .then((res) => setRejected(res.logs.filter(isRejected)))
+      .catch(() => setRejected([]));
+  }, [user?._id, user?.gorivo]);
+
   if (!user) return null;
 
   return (
@@ -52,6 +64,11 @@ export function Dashboard() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
+        <OdbijeniDnevnici
+          logs={rejected}
+          onOpen={(l) => navigate(`/dnevnik-rada-stroja/${l._id}`)}
+        />
+
         <div className="card p-5">
           <div className="text-sm text-slate-500">Prijavljeni ste kao</div>
           <div className="mt-1 flex items-center gap-3 flex-wrap">
@@ -125,10 +142,11 @@ export function Dashboard() {
           </section>
         )}
 
-        {/* Gorivo-flagged users verify fuelings and kontrola-flagged ones confirm
+        {/* Anyone who files logs gets this: regular users and admins alike.
+            Gorivo-flagged users verify fuelings and kontrola-flagged ones confirm
             work logs; neither files machine logs, so neither has any of their own
             to review. */}
-        {user.role === 'user' && !user.gorivo && !user.kontrola && (
+        {!user.gorivo && !user.kontrola && (
           <section className="card p-5">
             <div className="flex flex-wrap gap-3">
               <button

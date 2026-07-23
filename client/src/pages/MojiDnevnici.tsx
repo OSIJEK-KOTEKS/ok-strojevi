@@ -11,7 +11,9 @@ import {
   OVJERA_STATUS_BADGE,
 } from '../components/WorkLogDetailModal';
 import { OdobrioTocenje } from '../components/OdobrioTocenje';
+import { OdbijeniDnevnici } from '../components/OdbijeniDnevnici';
 import { fmtSati } from '../utils/format';
+import { isRejected } from '../utils/workLog';
 
 /**
  * A user's own work-log submissions. The list comes from `/worklogs/mine`,
@@ -58,6 +60,10 @@ export function MojiDnevnici() {
 
   const anyFilterActive = filter !== '' || dateFilter !== '';
 
+  // Rejected logs are shown in full at the top regardless of the filters — a
+  // filtered-out rejection would be a warning the author never sees.
+  const rejected = useMemo(() => logs.filter(isRejected), [logs]);
+
   return (
     <PageShell title="Moji dnevnici rada" error={error}>
       {flash && (
@@ -72,6 +78,11 @@ export function MojiDnevnici() {
           </button>
         </div>
       )}
+
+      <OdbijeniDnevnici
+        logs={rejected}
+        onOpen={(l) => navigate(`/dnevnik-rada-stroja/${l._id}`)}
+      />
 
       <section className="card p-4 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -133,7 +144,10 @@ export function MojiDnevnici() {
                     status === 'approved' ? l.potvrda?.potvrdioName ?? '—' : '—';
                   const tocio = l.gorivo?.tankirano ?? false;
                   return (
-                    <tr key={l._id}>
+                    <tr
+                      key={l._id}
+                      className={isRejected(l) ? 'bg-red-50' : undefined}
+                    >
                       <td className="text-slate-700">{formatDateHr(l.date)}</td>
                       <td className="font-medium text-slate-900">
                         {l.machineName}{' '}

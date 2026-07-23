@@ -30,7 +30,8 @@ export default function App() {
           <Route
             path="/dnevnik-rada-stroja"
             element={
-              <ProtectedRoute roles={['user']} allow={(u) => !u.gorivo}>
+              // Admins file logs too; only fuel verifiers are kept out.
+              <ProtectedRoute roles={['user', 'admin', 'superadmin']} allow={(u) => !u.gorivo}>
                 <DnevnikRadaStroja />
               </ProtectedRoute>
             }
@@ -38,7 +39,8 @@ export default function App() {
           <Route
             path="/dnevnik-rada-stroja/:id"
             element={
-              <ProtectedRoute roles={['user']} allow={(u) => !u.gorivo}>
+              // Admins file logs too; only fuel verifiers are kept out.
+              <ProtectedRoute roles={['user', 'admin', 'superadmin']} allow={(u) => !u.gorivo}>
                 <DnevnikRadaStroja />
               </ProtectedRoute>
             }
