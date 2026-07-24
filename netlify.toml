@@ -1,0 +1,20 @@
+# Netlify builds the client only; the API server is deployed separately on
+# Render (see render.yaml). `base = "client"` makes Netlify run the build inside
+# client/, so `npm run build` here is the client's Vite build — not the root
+# monorepo script that also compiles the server.
+#
+# This file lives at the repo root because Netlify reads netlify.toml from the
+# repository root (or the base directory). A copy placed inside client/ is only
+# picked up once the base is already client/, so it was being ignored — hence
+# the UI's stale "publish = dist" pointing at a directory that never exists.
+[build]
+  base = "client"
+  command = "npm run build"
+  publish = "dist"
+
+# SPA fallback so client-side routes (react-router) resolve on a hard refresh
+# or a shared deep link instead of 404ing.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
