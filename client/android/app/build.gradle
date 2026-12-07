@@ -1,5 +1,14 @@
 apply plugin: 'com.android.application'
 
+// Release signing (for ManageEngine MDM / Managed Google Play). The keystore
+// and its passwords stay on this PC: client/android/keystore.properties and
+// the .jks file are git-ignored. See keystore.properties.example.
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 android {
     namespace = "hr.okstrojevi.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +16,10 @@ android {
         applicationId "hr.okstrojevi.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        // Bump BOTH for every build uploaded to MDM — Google Play rejects a
+        // versionCode it has already seen.
         versionCode 1
-        versionName "1.0"
+        versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +27,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystoreProperties['STORE_FILE']) {
+                storeFile rootProject.file(keystoreProperties['STORE_FILE'])
+                storePassword keystoreProperties['STORE_PASSWORD']
+                keyAlias keystoreProperties['KEY_ALIAS']
+                keyPassword keystoreProperties['KEY_PASSWORD']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keystoreProperties['STORE_FILE']) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

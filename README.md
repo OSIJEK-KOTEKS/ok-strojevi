@@ -87,6 +87,23 @@ npm run android:run     # or build + install on a connected device from the CLI
 Icons/splash are generated from `client/assets/` with
 `npx @capacitor/assets generate --android`.
 
+### Release build for MDM (ManageEngine / Managed Google Play)
+
+One-time: create the signing key and `client/android/keystore.properties`
+(copy `keystore.properties.example`). Both are git-ignored. Keep the `.jks`
+file and its passwords somewhere safe: every update must be signed with the
+same key.
+
+For each release: bump `versionCode` (+1) and `versionName` in
+`client/android/app/build.gradle`, then
+
+```bash
+cd client
+npm run android:release   # → android/app/build/outputs/apk/release/app-release.apk
+```
+
+and upload that APK as a new version of the app in ManageEngine.
+
 ## Next
 
 Feature work (machines / domain model) is not built yet — pending the
