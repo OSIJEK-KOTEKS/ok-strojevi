@@ -1,6 +1,7 @@
 import { WorkLog, WorkLogParams } from '../api/types';
 import { OVJERA_STATUS_LABEL } from '../components/WorkLogDetailModal';
 import { formatDateHr, REPORT_HEADER_CSS, reportHeaderHtml } from './reportHeader';
+import { printHtml } from '../lib/native';
 
 const MAZIVA_LABELS: Record<string, string> = {
   motUlje: 'Mot. ulje',
@@ -233,17 +234,12 @@ ${REPORT_HEADER_CSS}
  * Open a clean, self-contained printout of a work log in a new window and
  * trigger the browser print dialog — from there the user can send it to a
  * printer or choose "Spremi kao PDF". Kept separate from the app's styling so
- * the paper output is predictable regardless of screen CSS.
+ * the paper output is predictable regardless of screen CSS. On Android this
+ * becomes a PDF named after the machine and date, shared straight away.
  */
 export function printWorkLog(log: WorkLog): void {
-  const win = window.open('', '_blank', 'width=900,height=1000');
-  if (!win) return;
-  win.document.open();
-  win.document.write(buildHtml(log));
-  win.document.close();
-  // Wait for the new document to lay out before invoking print.
-  win.onload = () => {
-    win.focus();
-    win.print();
-  };
+  const name = `Dnevnik rada - ${log.machineName} - ${formatDateHr(log.date)}`;
+  printHtml(buildHtml(log), name, {
+    windowFeatures: 'width=900,height=1000',
+  });
 }

@@ -2,6 +2,7 @@ import { WorkLog, WorkLogParams } from '../api/types';
 import { EditHistory } from './EditHistory';
 import { formatDateHr } from './DatePicker';
 import { printWorkLog } from '../utils/printWorkLog';
+import { PRINT_LABEL } from '../lib/native';
 
 const MAZIVA_LABELS: Record<string, string> = {
   motUlje: 'Mot. ulje',
@@ -71,7 +72,7 @@ export function WorkLogDetailModal({
           <h2>Dnevnik rada stroja</h2>
           <div className="flex gap-2">
             <button onClick={() => printWorkLog(log)} className="btn-secondary btn-sm">
-              Ispiši / PDF
+              {PRINT_LABEL}
             </button>
             <button onClick={onClose} className="btn-secondary btn-sm">
               Zatvori

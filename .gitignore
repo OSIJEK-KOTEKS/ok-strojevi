@@ -5,6 +5,8 @@ build/
 .env.local
 .env.*
 !.env.example
+# Android build settings: only the public API URL, no secrets
+!.env.android
 *.log
 
 # Claude Code local settings — may contain machine-specific commands and secrets

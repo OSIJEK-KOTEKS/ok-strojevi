@@ -1,6 +1,7 @@
 import { WorkLog } from '../api/types';
 import { OVJERA_STATUS_LABEL } from '../components/WorkLogDetailModal';
 import { formatDateHr, REPORT_HEADER_CSS, reportHeaderHtml } from './reportHeader';
+import { printHtml, saveTextFile } from '../lib/native';
 
 /** One line of the "Kriteriji" block, e.g. ["Razdoblje", "01. 07. 2026. – 31. 07. 2026."]. */
 export type ReportCriterion = [string, string];
@@ -198,17 +199,10 @@ export function printReport(
   ${grand}
 </body></html>`;
 
-  const win = window.open('', '_blank', 'width=1100,height=900');
-  if (!win) return;
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  // Wait for layout — printing straight away can beat the letterhead logo to
-  // the page and leave it out of the printout.
-  win.onload = () => {
-    win.focus();
-    win.print();
-  };
+  printHtml(html, title, {
+    landscape: true,
+    windowFeatures: 'width=1100,height=900',
+  });
 }
 
 /**
@@ -255,13 +249,9 @@ export function downloadReportCsv(
       : []),
   ];
 
-  const blob = new Blob(['﻿' + rows.join('\r\n')], {
-    type: 'text/csv;charset=utf-8;',
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  void saveTextFile(
+    filename,
+    '﻿' + rows.join('\r\n'),
+    'text/csv;charset=utf-8;'
+  );
 }

@@ -16,6 +16,7 @@ import {
   downloadReportCsv,
   printReport,
 } from '../utils/printReport';
+import { PRINT_LABEL } from '../lib/native';
 
 /** Options as [value, label], sorted for display, deduped by the given key. */
 function optionsFrom(
@@ -254,7 +255,7 @@ export function PotvrdeRada() {
             disabled={filtered.length === 0}
             className="btn-secondary btn-sm disabled:opacity-50"
           >
-            Ispiši / PDF
+            {PRINT_LABEL}
           </button>
           <button
             onClick={() => downloadReportCsv(exportGroups, criteria, 'potvrde-rada.csv')}

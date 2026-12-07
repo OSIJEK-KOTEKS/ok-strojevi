@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OK Strojevi</string>
+    <string name="title_activity_main">OK Strojevi</string>
+    <string name="package_name">hr.okstrojevi.app</string>
+    <string name="custom_url_scheme">hr.okstrojevi.app</string>
+</resources>

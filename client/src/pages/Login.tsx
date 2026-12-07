@@ -1,16 +1,42 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { toErrorMessage } from '../api/errors';
 import logo from '../assets/logo.png';
+import {
+  forgetRememberedLogin,
+  loadBrowserPassword,
+  loadRememberedLogin,
+  saveRememberedLogin,
+} from '../lib/rememberLogin';
 
 export function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Prefill from "Upamti prijavu", without overwriting anything typed meanwhile.
+  useEffect(() => {
+    let cancelled = false;
+    loadRememberedLogin().then(async (saved) => {
+      if (cancelled || !saved) return;
+      setEmail((cur) => cur || saved.email);
+      setPassword((cur) => cur || saved.password);
+      setRemember(true);
+      // Web: the password lives in the browser's password manager.
+      if (!saved.password) {
+        const pw = await loadBrowserPassword(saved.email);
+        if (!cancelled && pw) setPassword((cur) => cur || pw);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -18,6 +44,9 @@ export function Login() {
     setBusy(true);
     try {
       await login(email, password);
+      // Only a login that worked is worth remembering.
+      if (remember) await saveRememberedLogin({ email, password });
+      else await forgetRememberedLogin();
       navigate('/');
     } catch (err) {
       setError(toErrorMessage(err, 'Prijava nije uspjela'));
@@ -59,6 +88,15 @@ export function Login() {
               autoComplete="current-password"
             />
           </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            Upamti prijavu
+          </label>
           {error && (
             <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
               {error}

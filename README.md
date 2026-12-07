@@ -55,6 +55,38 @@ That admin can then register `control`/`admin` users via the API.
 - **Server → Render**: uses `render.yaml`. Set `MONGODB_URI` (Atlas) and
   `CLIENT_ORIGIN` (the Netlify site URL) in the Render dashboard.
 
+## Android app (Capacitor)
+
+The Android app is the same React client wrapped with Capacitor 8 — every
+feature built for the web ships to Android with the next build. The native
+project lives in `client/android/`.
+
+What is Android-specific:
+
+- `client/src/lib/native.ts` — print (system print dialog, incl. "Spremi kao
+  PDF") and CSV export (share sheet) instead of browser popups/downloads, plus
+  the hardware back button (closes a modal → goes back → exits).
+- `client/android/app/src/main/java/hr/okstrojevi/app/PrinterPlugin.java` —
+  the native side of printing.
+- `client/.env.android` — `VITE_API_URL` = the Render API URL (the app is
+  served from `https://localhost`, which the server always allows via CORS).
+- If the Google Maps key has HTTP-referrer restrictions, add
+  `https://localhost/*` to them, or the map won't load in the app.
+
+Prerequisites: Android Studio (installs the Android SDK and JDK 21). Gradle
+needs JDK 21 — Android Studio's own (`C:\Program Files\Android\Android
+Studio\jbr`) works; the Java 17 on `PATH` does not.
+
+```bash
+cd client
+npm run build:android   # build web bundle with .env.android + copy into android/
+npm run android:open    # open in Android Studio → ▶ Run on the phone
+npm run android:run     # or build + install on a connected device from the CLI
+```
+
+Icons/splash are generated from `client/assets/` with
+`npx @capacitor/assets generate --android`.
+
 ## Next
 
 Feature work (machines / domain model) is not built yet — pending the
